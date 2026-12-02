@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { isValidObjectId } from "mongoose";
 import { AiError } from "../services/aiClient.js";
-import { IN_PROGRESS, StateError, buildInterview, expireOverdue, submitAnswer } from "../services/mcq.js";
+import { IN_PROGRESS, StateError, beginRound, buildInterview, expireOverdue, submitAnswer } from "../services/mcq.js";
 import { ABANDONED, COMPLETED, GAZE_EVENT_TYPES, VOICE_IN_PROGRESS, expireIdle, sanitizeGaze, sanitizePauses, startVoice, submitTurn } from "../services/voice.js";
 import { OPEN_STATUSES, publicState, summary } from "../services/state.js";
 import { countedViolations, recordViolation } from "../services/violations.js";
-import { VIOLATION_TYPES } from "../constants.js";
+import { recordEvent } from "../services/integrity.js";
+import { CLIENT_EVENT_TYPES, CONSENT_VERSION, VIOLATION_TYPES } from "../constants.js";
 
 const MINUTE = 60 * 1000;
 
@@ -18,6 +19,24 @@ const startSchema = z.object({
 const answerSchema = z.object({
   questionIndex: z.number().int().min(0).max(50),
   selectedIndex: z.number().int().min(0).max(3).nullable(),
+  // How much of this question the camera checks covered (Step 9A). Optional: older clients send nothing.
+  coverage: z
+    .object({ status: z.enum(["on", "unavailable"]), samples: z.number().int().min(0).max(5000).default(0), faceSamples: z.number().int().min(0).max(5000).default(0) })
+    .optional(),
+});
+
+// Sent when the candidate presses Start on the ready screen. The tick-box is required.
+const beginSchema = z.object({
+  consent: z.object({
+    version: z.string().max(40),
+    accepted: z.literal(true),
+    choices: z.object({
+      video: z.literal(true),
+      audio: z.literal(true),
+      snapshots: z.literal(true),
+      screenCapture: z.boolean(),
+    }),
+  }),
 });
 
 const voiceAnswerSchema = z.object({
@@ -80,6 +99,14 @@ const aiEvalSchema = z.object({
 const violationSchema = z.object({
   type: z.enum(VIOLATION_TYPES),
   agoMs: z.number().min(0).max(120000).optional(), // for a report that was delayed by a network problem
+  videoOffsetMs: z.number().min(0).max(4 * 3600 * 1000).optional(), // position in the recording of this phase
+});
+
+// Events that are not Layer 1 violations: gaze events and "screen share stopped". They never count as strikes.
+const eventSchema = z.object({
+  type: z.enum(CLIENT_EVENT_TYPES),
+  agoMs: z.number().min(0).max(120000).optional(),
+  videoOffsetMs: z.number().min(0).max(4 * 3600 * 1000).optional(),
 });
 
 const badRequest = (res, parsed) =>
@@ -88,7 +115,10 @@ const badRequest = (res, parsed) =>
     issues: parsed.error.issues.map((i) => ({ field: i.path.join("."), message: i.message })),
   });
 
-export function makeInterviewController({ Interview, ai, now = () => new Date(), limitSeconds, voiceQuestions = 5, idleMinutes = 30, violationLimit = 3 }) {
+export function makeInterviewController({
+  Interview, ai, now = () => new Date(), limitSeconds, voiceQuestions = 5, idleMinutes = 30,
+  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null,
+}) {
   const aiFail = (res, e) => {
     if (!(e instanceof AiError)) throw e;
     return e.kind === "bad_response"
@@ -124,11 +154,14 @@ export function makeInterviewController({ Interview, ai, now = () => new Date(),
     return doc;
   }
 
-  const view = (doc, t) => publicState(doc, t, { violationLimit });
+  const view = (doc, t) => publicState(doc, t, { violationLimit, thresholds });
+
+  // What the browser needs to know after an event: its number, and whether a picture may be uploaded for it.
+  const eventInfo = (e) => (e ? { eventSeq: e.seq, evidenceAllowed: e.evidenceAllowed, evidenceNote: e.evidenceNote } : { eventSeq: null, evidenceAllowed: false, evidenceNote: null });
 
   // Closes anything whose time has run out. Returns true if the document changed and needs saving.
   const settle = (doc, t) =>
-    doc.status === IN_PROGRESS ? expireOverdue(doc, t) : doc.status === VOICE_IN_PROGRESS ? expireIdle(doc, t, idleMinutes * MINUTE) : false;
+    doc.status === IN_PROGRESS ? expireOverdue(doc, t, { readyMs: idleMinutes * MINUTE }) : doc.status === VOICE_IN_PROGRESS ? expireIdle(doc, t, idleMinutes * MINUTE) : false;
 
   return {
     async start(req, res) {
@@ -159,7 +192,7 @@ export function makeInterviewController({ Interview, ai, now = () => new Date(),
       let doc;
       try {
         doc = await Interview.create(
-          buildInterview({ candidateId: candidate, role, level, questions: parsed.data.questions.slice(0, count), limitSeconds, now: now() })
+          buildInterview({ candidateId: candidate, role, level, questions: parsed.data.questions.slice(0, count), limitSeconds, now: now(), awaitStart: true, shuffle })
         );
       } catch (e) {
         if (e?.code === 11000) return res.status(409).json({ error: "interview_in_progress" });
@@ -174,6 +207,24 @@ export function makeInterviewController({ Interview, ai, now = () => new Date(),
       const t = now();
       if (settle(doc, t) && !(await save(doc, res))) return;
       res.json(view(doc, t));
+    },
+
+    // Ready screen -> Start. The consent is stored and only now does the server start the clock.
+    async begin(req, res) {
+      const doc = await load(req, res);
+      if (!doc) return;
+      const p = beginSchema.safeParse(req.body);
+      if (!p.success) return badRequest(res, p);
+      if (p.data.consent.version !== CONSENT_VERSION) return res.status(400).json({ error: "consent_outdated", consentVersion: CONSENT_VERSION });
+      const t = now();
+      if (settle(doc, t) && !(await save(doc, res))) return;
+      try {
+        if (beginRound(doc, p.data.consent, t) && !(await save(doc, res))) return;
+      } catch (e) {
+        if (!(e instanceof StateError)) throw e;
+        return res.status(409).json({ error: e.code, state: view(doc, t) });
+      }
+      res.json(view(doc, t)); // already started: same answer, the clock is NOT reset
     },
 
     async answer(req, res) {
@@ -286,10 +337,10 @@ export function makeInterviewController({ Interview, ai, now = () => new Date(),
       if (settle(doc, t) && !(await save(doc, res))) return;
       let out;
       try {
-        out = recordViolation(doc, p.data, t, violationLimit);
+        out = recordViolation(doc, p.data, t, violationLimit, { maxEvidence });
       } catch (e) {
         if (!(e instanceof StateError)) throw e;
-        return res.status(409).json({ error: e.code, state: view(doc, t) }); // already finished: nothing to record
+        return res.status(409).json({ error: e.code, state: view(doc, t) }); // already finished or not started: nothing to record
       }
       if (out.recorded && !(await save(doc, res))) return;
       res.json({
@@ -298,8 +349,27 @@ export function makeInterviewController({ Interview, ai, now = () => new Date(),
         count: countedViolations(doc),
         limit: violationLimit,
         autoSubmitted: out.autoSubmitted,
+        ...eventInfo(out.event),
         ...(out.autoSubmitted && { state: view(doc, t) }),
       });
+    },
+
+    async reportEvent(req, res) {
+      const doc = await load(req, res);
+      if (!doc) return;
+      const p = eventSchema.safeParse(req.body);
+      if (!p.success) return badRequest(res, p);
+      const t = now();
+      if (settle(doc, t) && !(await save(doc, res))) return;
+      let out;
+      try {
+        out = recordEvent(doc, p.data, t, { maxEvidence });
+      } catch (e) {
+        if (!(e instanceof StateError)) throw e;
+        return res.status(409).json({ error: e.code, state: view(doc, t) });
+      }
+      if (out.recorded && !(await save(doc, res))) return;
+      res.json({ recorded: out.recorded, ...eventInfo(out.event) });
     },
 
     async history(req, res) {
@@ -308,7 +378,7 @@ export function makeInterviewController({ Interview, ai, now = () => new Date(),
       for (const d of docs) {
         if (settle(d, t) && !(await save(d, res))) return;
       }
-      res.json({ interviews: docs.map(summary), violationLimit });
+      res.json({ interviews: docs.map((d) => summary(d, thresholds)), violationLimit });
     },
   };
 }

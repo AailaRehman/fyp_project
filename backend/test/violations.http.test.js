@@ -25,7 +25,14 @@ const call = async (method, path, token, body) => {
 };
 const register = async (name, role) =>
   (await call("POST", "/api/auth/register", null, { name, email: `${name}@example.com`, password: "Passw0rdOK", role })).body.token;
-const start = (t) => call("POST", "/api/interview/start", t, { role: "Backend Developer", level: "mid", count: 5 });
+const CONSENT = { version: "2026-12-v1", accepted: true, choices: { video: true, audio: true, snapshots: true, screenCapture: false } };
+const startReady = (t) => call("POST", "/api/interview/start", t, { role: "Backend Developer", level: "mid", count: 5 });
+async function start(...args) {
+  const r = await startReady(...args);
+  if (r.status !== 201) return r;
+  const b = await call("POST", `/api/interview/${r.body.id}/mcq/begin`, args[0], { consent: CONSENT });
+  return { status: r.status, body: b.body };
+}
 const mcq = (t, id, i, sel) => call("POST", `/api/interview/${id}/mcq/answer`, t, { questionIndex: i, selectedIndex: sel });
 const report = (t, id, type, extra = {}) => call("POST", `/api/interview/${id}/violations`, t, { type, ...extra });
 const get = (t, id) => call("GET", `/api/interview/${id}`, t);
@@ -36,7 +43,7 @@ const finish = async (t, id) => { advance(1000); await get(t, id); }; // lets ev
 before(async () => {
   server = createApp({
     userModel: makeFakeUser(), interviewModel: fake.interviews, aiClient: fake.ai,
-    now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, violationLimit: 3,
+    shuffleOptions: false, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, violationLimit: 3,
   }).listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
   cand = await register("cand", "candidate");
@@ -75,7 +82,7 @@ test("three strikes end the MCQ round: warnings first, then a Reject", async () 
   await mcq(cand, id, 0, 0);
   advance(2);
   const r1 = await report(cand, id, "tab_switch");
-  assert.deepEqual(r1.body, { recorded: true, counted: true, count: 1, limit: 3, autoSubmitted: false });
+  assert.deepEqual(r1.body, { recorded: true, counted: true, count: 1, limit: 3, autoSubmitted: false, eventSeq: 1, evidenceAllowed: true, evidenceNote: null }); // 9A added the last three
   advance(2);
   assert.equal((await report(cand, id, "copy")).body.count, 2);
   advance(2);

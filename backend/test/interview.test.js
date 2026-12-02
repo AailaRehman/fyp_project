@@ -24,7 +24,14 @@ const call = async (method, path, token, body) => {
 };
 const register = async (name, role) =>
   (await call("POST", "/api/auth/register", null, { name, email: `${name}@example.com`, password: "Passw0rdOK", role })).body.token;
-const start = (token, extra = {}) => call("POST", "/api/interview/start", token, { role: "Backend Developer", level: "mid", count: 5, ...extra });
+const CONSENT = { version: "2026-12-v1", accepted: true, choices: { video: true, audio: true, snapshots: true, screenCapture: false } };
+const startReady = (token, extra = {}) => call("POST", "/api/interview/start", token, { role: "Backend Developer", level: "mid", count: 5, ...extra });
+async function start(...args) {
+  const r = await startReady(...args);
+  if (r.status !== 201) return r;
+  const b = await call("POST", `/api/interview/${r.body.id}/mcq/begin`, args[0], { consent: CONSENT });
+  return { status: r.status, body: b.body };
+}
 const answer = (token, id, questionIndex, selectedIndex) => call("POST", `/api/interview/${id}/mcq/answer`, token, { questionIndex, selectedIndex });
 
 before(async () => {
@@ -32,6 +39,7 @@ before(async () => {
     userModel: makeFakeUser(),
     interviewModel: fake.interviews,
     aiClient: fake.ai,
+    shuffleOptions: false,
     now: () => new Date(nowMs),
     startLimit: 1000,
   }).listen(0);

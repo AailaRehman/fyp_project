@@ -1,36 +1,33 @@
-/* Layer 1 anti-cheating rules. Pure functions: no database, no network.
-   The browser only reports what it noticed. The server decides what it means: which question it happened on,
-   whether it counts, and when the interview has to end. */
+/* Layer 1 anti-cheating rules (Step 8), now on top of the unified event timeline (Step 9A). Pure functions.
+   The browser only reports what it noticed. The server decides what it means. Since Step 9A nothing ends the
+   interview by default: the event is kept as evidence. The old "submit after N warnings" rule still exists, but only
+   runs when the limit is above 0 (setting AUTO_SUBMIT_AFTER_VIOLATIONS). */
 import { COUNTED_VIOLATION_TYPES } from "../constants.js";
 import { IN_PROGRESS, StateError, abortRound } from "./mcq.js";
 import { VOICE_IN_PROGRESS, abortVoice } from "./voice.js";
+import { COALESCE_MS, MAX_AGO_MS, recordEvent } from "./integrity.js";
 
-export const COALESCE_MS = 1500; // two reports this close together are one incident (a tab switch also blurs the window)
+export { COALESCE_MS, MAX_AGO_MS };
 export const MAX_STORED = 100;
-export const MAX_AGO_MS = 120000; // how far back a delayed report may claim the event happened
-
-const ms = (d) => new Date(d).getTime();
 
 export const countedViolations = (doc) => Array.from(doc.violations ?? []).filter((v) => v.counted).length;
 
-/** Records one violation. Returns what happened: { recorded, counted, autoSubmitted }. */
-export function recordViolation(doc, { type, agoMs = 0 }, now, limit) {
+/** Records one Layer 1 violation (it goes to the violations list AND the unified events list).
+    limit = 0 means "never submit automatically". Returns { recorded, counted, autoSubmitted } and, hidden from comparisons, .event. */
+export function recordViolation(doc, { type, agoMs = 0, videoOffsetMs = null }, now, limit = 0, { maxEvidence = 60 } = {}) {
   if (doc.status !== IN_PROGRESS && doc.status !== VOICE_IN_PROGRESS) throw new StateError("not_in_progress");
-  const list = doc.violations;
-  const at = new Date(ms(now) - Math.min(Math.max(0, Math.round(agoMs)), MAX_AGO_MS));
-  const last = list.length ? list[list.length - 1] : null;
-  if (list.length >= MAX_STORED || (last && Math.abs(ms(at) - ms(last.at)) < COALESCE_MS)) {
-    return { recorded: false, counted: false, autoSubmitted: false };
-  }
-  const phase = doc.status === IN_PROGRESS ? "mcq" : "voice";
-  const questionNumber = (phase === "mcq" ? doc.mcq.currentIndex : doc.voice.currentIndex) + 1;
+  if (doc.violations.length >= MAX_STORED) return { recorded: false, counted: false, autoSubmitted: false };
+  const { recorded, event } = recordEvent(doc, { type, agoMs, videoOffsetMs }, now, { maxEvidence });
+  if (!recorded) return { recorded: false, counted: false, autoSubmitted: false };
   const counted = COUNTED_VIOLATION_TYPES.includes(type);
-  list.push({ type, at, phase, questionNumber, counted });
+  doc.violations.push({ type, at: event.at, phase: event.phase, questionNumber: event.questionNumber, counted });
   let autoSubmitted = false;
-  if (counted && countedViolations(doc) >= limit) {
-    if (phase === "mcq") abortRound(doc, now);
+  if (limit > 0 && counted && countedViolations(doc) >= limit) {
+    if (event.phase === "mcq") abortRound(doc, now);
     else abortVoice(doc, now);
     autoSubmitted = true;
   }
-  return { recorded: true, counted, autoSubmitted };
+  const out = { recorded: true, counted, autoSubmitted };
+  Object.defineProperty(out, "event", { value: event, enumerable: false }); // reachable, but the result keeps its Step 8 shape
+  return out;
 }

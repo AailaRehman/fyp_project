@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { GAZE_EVENT_TYPES, VIOLATION_TYPES } from "../constants.js";
+import { ALL_EVENT_TYPES, EVENT_SOURCES, GAZE_EVENT_TYPES, SEVERITIES, VIOLATION_TYPES } from "../constants.js";
 
 const { Schema } = mongoose;
 
@@ -23,6 +23,8 @@ const answerSchema = new Schema(
     correct: { type: Boolean, required: true },
     timedOut: { type: Boolean, required: true },
     answeredAt: { type: Date, required: true },
+    // What the camera checks covered during this question (Step 9A). Missing = the browser did not say.
+    coverage: { type: new Schema({ status: { type: String, enum: ["on", "unavailable"] }, samples: Number, faceSamples: Number }, { _id: false }), default: undefined },
   },
   { _id: false }
 );
@@ -72,6 +74,28 @@ const violationSchema = new Schema(
   { _id: false }
 );
 
+// One integrity event (Step 9A): browser, gaze (and later audio/object) in a single list.
+// evidence holds ids of stored files (a camera snapshot and, if the candidate shared the screen, a screen capture).
+const eventSchema = new Schema(
+  {
+    seq: { type: Number, required: true }, // 1, 2, 3 ... in the order recorded; used to attach evidence
+    type: { type: String, enum: ALL_EVENT_TYPES, required: true },
+    source: { type: String, enum: EVENT_SOURCES, required: true },
+    severity: { type: String, enum: SEVERITIES, required: true },
+    at: { type: Date, required: true }, // server time
+    phase: { type: String, enum: ["mcq", "voice"], required: true },
+    questionNumber: { type: Number, required: true },
+    videoOffsetMs: { type: Number, default: null }, // position in the recording of this phase
+    evidenceAllowed: { type: Boolean, default: false }, // false = rate limit or cap reached: logged without pictures
+    evidenceNote: { type: String, default: null },
+    evidence: {
+      snapshot: { type: String, default: null },
+      screen: { type: String, default: null },
+    },
+  },
+  { _id: false }
+);
+
 const evaluationSchema = new Schema(
   {
     technical: Number,
@@ -110,11 +134,26 @@ const interviewSchema = new Schema(
     verdictReason: { type: String, default: null },
     autoSubmitted: { type: Boolean, default: false }, // ended by the system after too many violations
     violations: { type: [violationSchema], default: [] },
+    events: { type: [eventSchema], default: [] },
+    // What the candidate agreed to before the clock started (text version, time, choices).
+    consent: {
+      type: new Schema(
+        {
+          version: { type: String, required: true },
+          acceptedAt: { type: Date, required: true },
+          choices: { video: Boolean, audio: Boolean, snapshots: Boolean, screenCapture: Boolean },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     mcq: {
       questions: { type: [questionSchema], default: [] },
       answers: { type: [answerSchema], default: [] },
       currentIndex: { type: Number, default: 0 },
-      questionStartedAt: { type: Date },
+      readyAt: { type: Date }, // when the interview was created (ready screen)
+      begunAt: { type: Date, default: null }, // when the candidate pressed Start: the clock starts here
+      questionStartedAt: { type: Date, default: null },
       limitSeconds: { type: Number, required: true },
       correctCount: { type: Number, default: 0 },
       percent: { type: Number, default: null },

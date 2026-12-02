@@ -136,5 +136,5 @@ test("the state shows the candidate their log, without internal details", () => 
   });
   assert.equal(s.autoSubmitted, false);
   const v = publicState(voiceDoc(), at(5));
-  assert.deepEqual(v.violations, { count: 0, limit: 3, items: [] });
+  assert.deepEqual(v.violations, { count: 0, limit: 0, items: [] }); // 9A: no limit unless one is given (0 = no automatic submission)
 });

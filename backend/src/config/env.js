@@ -10,7 +10,13 @@ const schema = z.object({
   MCQ_SECONDS: z.coerce.number().int().min(5).max(120).default(30),
   INTERVIEW_QUESTIONS: z.coerce.number().int().min(3).max(10).default(5),
   INTERVIEW_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
-  MAX_VIOLATIONS: z.coerce.number().int().min(1).max(10).default(3),
+  // 0 = never submit automatically (evidence mode). A number 1-10 turns the old Step 8 rule back on.
+  AUTO_SUBMIT_AFTER_VIOLATIONS: z.coerce.number().int().min(0).max(10).default(0),
+  MAX_EVIDENCE_PER_INTERVIEW: z.coerce.number().int().min(0).max(200).default(60),
+  EVIDENCE_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  SHUFFLE_MCQ_OPTIONS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  INTEGRITY_REVIEW_POINTS: z.coerce.number().int().min(1).max(50).default(2),
+  INTEGRITY_HIGH_POINTS: z.coerce.number().int().min(2).max(100).default(6),
   STORAGE_DRIVER: z.enum(["local", "cloudinary"]).default("local"),
 });
 

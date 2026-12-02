@@ -1,16 +1,24 @@
 import * as mcq from "./mcq.js";
 import * as voice from "./voice.js";
 import { countedViolations } from "./violations.js";
+import { DEFAULT_THRESHOLDS, integrityView } from "./integrity.js";
 
 export const OPEN_STATUSES = [mcq.IN_PROGRESS, voice.VOICE_IN_PROGRESS];
 
 /** The one place that decides what the browser sees, whichever phase the interview is in. */
-export function publicState(doc, now, { violationLimit = 3 } = {}) {
+export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT_THRESHOLDS } = {}) {
   const base = voice.isVoiceStatus(doc.status) ? voice.publicVoiceState(doc) : mcq.publicState(doc, now);
-  return { ...base, autoSubmitted: !!doc.autoSubmitted, violations: violationView(doc, violationLimit) };
+  const open = OPEN_STATUSES.includes(doc.status);
+  return {
+    ...base,
+    autoSubmitted: !!doc.autoSubmitted,
+    violations: violationView(doc, violationLimit),
+    // The full timeline is only sent once the interview is over, the level is always there.
+    integrity: integrityView(doc, thresholds, { withTimeline: !open }),
+  };
 }
 
-/** What the candidate may see about rule breaks: how many count, and the log. */
+/** What the candidate may see about rule breaks: how many count, and the log. limit 0 = no automatic submission. */
 function violationView(doc, limit) {
   return {
     count: countedViolations(doc),
@@ -20,7 +28,7 @@ function violationView(doc, limit) {
 }
 
 /** One line per interview for the history list. */
-export function summary(doc) {
+export function summary(doc, thresholds = DEFAULT_THRESHOLDS) {
   const m = doc.mcq;
   const v = doc.voice;
   const started = v?.turns?.length > 0;
@@ -44,6 +52,7 @@ export function summary(doc) {
         }
       : null,
     violations: countedViolations(doc),
+    integrityLevel: integrityView(doc, thresholds).level,
     autoSubmitted: !!doc.autoSubmitted,
     createdAt: doc.createdAt,
   };
