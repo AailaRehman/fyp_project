@@ -7,7 +7,9 @@ export const OPEN_STATUSES = [mcq.IN_PROGRESS, voice.VOICE_IN_PROGRESS];
 
 /** The one place that decides what the browser sees, whichever phase the interview is in. */
 export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT_THRESHOLDS } = {}) {
-  const base = voice.isVoiceStatus(doc.status) ? voice.publicVoiceState(doc) : mcq.publicState(doc, now);
+  // An interview closed on the ready screen never reached the voice phase, so it has the MCQ-style state.
+  const inVoice = voice.isVoiceStatus(doc.status) && !(doc.status === voice.ABANDONED && !doc.voice?.turns?.length);
+  const base = inVoice ? voice.publicVoiceState(doc) : mcq.publicState(doc, now);
   const open = OPEN_STATUSES.includes(doc.status);
   return {
     ...base,

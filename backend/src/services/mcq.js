@@ -202,5 +202,6 @@ export function publicState(doc, now) {
       current: { index: m.currentIndex, question: q.question, options: Array.from(q.options), remainingMs: remainingMs(doc, now) },
     };
   }
+  if (doc.status === "abandoned") return { ...base, result: { abandoned: true, correctCount: 0, total: base.total, percent: null, passed: false, verdict: null, verdictReason: "not_started", nextPhase: null } };
   return { ...base, result: result(doc) };
 }
