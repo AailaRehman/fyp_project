@@ -43,7 +43,7 @@ const finish = async (t, id) => { advance(1000); await get(t, id); }; // lets ev
 before(async () => {
   server = createApp({
     userModel: makeFakeUser(), interviewModel: fake.interviews, aiClient: fake.ai,
-    shuffleOptions: false, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, violationLimit: 3,
+    shuffleOptions: false, requireReferencePhoto: false, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, violationLimit: 3,
   }).listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
   cand = await register("cand", "candidate");

@@ -36,7 +36,7 @@ const row = (id) => fake.interviews.rows.find((r) => String(r._id) === id);
 const finish = async (t, id) => { advance(1000); await get(t, id); }; // everything left times out
 
 function makeServer(extra) {
-  return createApp({ userModel: users, interviewModel: fake.interviews, aiClient: fake.ai, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, ...extra }).listen(0);
+  return createApp({ requireReferencePhoto: false, userModel: users, interviewModel: fake.interviews, aiClient: fake.ai, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, ...extra }).listen(0);
 }
 const users = makeFakeUser();
 

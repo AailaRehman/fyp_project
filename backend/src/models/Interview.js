@@ -135,6 +135,12 @@ const interviewSchema = new Schema(
     autoSubmitted: { type: Boolean, default: false }, // ended by the system after too many violations
     violations: { type: [violationSchema], default: [] },
     events: { type: [eventSchema], default: [] },
+    // Photo taken on the ready screen, for a person to compare by eye. No face recognition is done with it.
+    referencePhoto: {
+      type: new Schema({ key: String, at: Date, bytes: Number }, { _id: false }),
+      default: null,
+    },
+    purgedAt: { type: Date, default: null }, // set when the retention job deleted the files
     // What the candidate agreed to before the clock started (text version, time, choices).
     consent: {
       type: new Schema(

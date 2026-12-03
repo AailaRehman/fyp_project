@@ -19,9 +19,10 @@ export function makeInterviewRouter({
   maxEvidence = env.MAX_EVIDENCE_PER_INTERVIEW,
   thresholds = { reviewPoints: env.INTEGRITY_REVIEW_POINTS, highPoints: env.INTEGRITY_HIGH_POINTS },
   shuffleOptions = env.SHUFFLE_MCQ_OPTIONS,
+  requireReferencePhoto = env.REQUIRE_REFERENCE_PHOTO,
 } = {}) {
   const router = Router();
-  const c = makeInterviewController({ Interview, ai, now, limitSeconds, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffle: shuffleOptions ? shuffleList : null });
+  const c = makeInterviewController({ Interview, ai, now, limitSeconds, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffle: shuffleOptions ? shuffleList : null, requireReferencePhoto });
   // Every start calls the AI service, so starts are limited to protect the free quota.
   const startLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,

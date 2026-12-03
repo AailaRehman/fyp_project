@@ -5,8 +5,9 @@ import { env } from "./config/env.js";
 import health from "./routes/health.js";
 import { makeAuthRouter } from "./routes/auth.js";
 import { makeInterviewRouter } from "./routes/interview.js";
+import { makeMediaRouter } from "./routes/media.js";
 
-export function createApp({ userModel, interviewModel, aiClient, now, startLimit, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffleOptions } = {}) {
+export function createApp({ userModel, interviewModel, aiClient, now, startLimit, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffleOptions, requireReferencePhoto, recordingModel, storage, maxRecordingMb } = {}) {
   const app = express();
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
@@ -14,7 +15,9 @@ export function createApp({ userModel, interviewModel, aiClient, now, startLimit
 
   app.use("/health", health);
   app.use("/api/auth", makeAuthRouter(userModel));
-  app.use("/api/interview", makeInterviewRouter({ Interview: interviewModel, ai: aiClient, now, startLimit, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffleOptions }));
+  // Files (photos, evidence, video) first: its routes are more specific, everything else falls through.
+  app.use("/api/interview", makeMediaRouter({ Interview: interviewModel, Recording: recordingModel, storage, now, maxRecordingMb }));
+  app.use("/api/interview", makeInterviewRouter({ Interview: interviewModel, ai: aiClient, now, startLimit, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffleOptions, requireReferencePhoto }));
 
   app.use((_req, res) => res.status(404).json({ error: "not_found" }));
   app.use((err, _req, res, _next) => {

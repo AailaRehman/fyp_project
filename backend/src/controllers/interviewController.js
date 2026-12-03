@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isValidObjectId } from "mongoose";
 import { AiError } from "../services/aiClient.js";
-import { IN_PROGRESS, StateError, beginRound, buildInterview, expireOverdue, submitAnswer } from "../services/mcq.js";
+import { IN_PROGRESS, StateError, beginRound, isBegun, buildInterview, expireOverdue, submitAnswer } from "../services/mcq.js";
 import { ABANDONED, COMPLETED, GAZE_EVENT_TYPES, VOICE_IN_PROGRESS, expireIdle, sanitizeGaze, sanitizePauses, startVoice, submitTurn } from "../services/voice.js";
 import { OPEN_STATUSES, publicState, summary } from "../services/state.js";
 import { countedViolations, recordViolation } from "../services/violations.js";
@@ -117,7 +117,7 @@ const badRequest = (res, parsed) =>
 
 export function makeInterviewController({
   Interview, ai, now = () => new Date(), limitSeconds, voiceQuestions = 5, idleMinutes = 30,
-  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null,
+  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null, requireReferencePhoto = false,
 }) {
   const aiFail = (res, e) => {
     if (!(e instanceof AiError)) throw e;
@@ -154,7 +154,7 @@ export function makeInterviewController({
     return doc;
   }
 
-  const view = (doc, t) => publicState(doc, t, { violationLimit, thresholds });
+  const view = (doc, t) => publicState(doc, t, { violationLimit, thresholds, requireReferencePhoto });
 
   // What the browser needs to know after an event: its number, and whether a picture may be uploaded for it.
   const eventInfo = (e) => (e ? { eventSeq: e.seq, evidenceAllowed: e.evidenceAllowed, evidenceNote: e.evidenceNote } : { eventSeq: null, evidenceAllowed: false, evidenceNote: null });
@@ -218,6 +218,9 @@ export function makeInterviewController({
       if (p.data.consent.version !== CONSENT_VERSION) return res.status(400).json({ error: "consent_outdated", consentVersion: CONSENT_VERSION });
       const t = now();
       if (settle(doc, t) && !(await save(doc, res))) return;
+      if (requireReferencePhoto && !doc.referencePhoto && doc.status === IN_PROGRESS && !isBegun(doc)) {
+        return res.status(409).json({ error: "reference_photo_required", state: view(doc, t) });
+      }
       try {
         if (beginRound(doc, p.data.consent, t) && !(await save(doc, res))) return;
       } catch (e) {

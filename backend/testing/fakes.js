@@ -24,13 +24,19 @@ export function makeFakeUser() {
   };
 }
 
+// The few query forms the code uses: equality, { $in: [...] }, { $lt: date }, and null meaning "null or missing" (like MongoDB).
+function matches(row, q) {
+  return Object.entries(q).every(([k, v]) => {
+    if (v === null) return row[k] === null || row[k] === undefined;
+    if (v && typeof v === "object" && Array.isArray(v.$in)) return v.$in.map(String).includes(String(row[k]));
+    if (v && typeof v === "object" && v.$lt !== undefined) return row[k] !== undefined && row[k] !== null && new Date(row[k]) < new Date(v.$lt);
+    return String(row[k]) === String(v);
+  });
+}
+
 export function makeFakeInterview() {
   const rows = [];
   let n = 0;
-  const matches = (row, q) =>
-    Object.entries(q).every(([k, v]) =>
-      v && typeof v === "object" && Array.isArray(v.$in) ? v.$in.map(String).includes(String(row[k])) : String(row[k]) === String(v)
-    );
   const fake = {
     rows,
     failNextSave: null, // set to an error name to make the next save fail, e.g. "VersionError"
@@ -62,6 +68,39 @@ export function makeFakeInterview() {
         then: (a, b) => Promise.resolve(list).then(a, b),
       };
       return chain;
+    },
+  };
+  return fake;
+}
+
+export function makeFakeRecording() {
+  const rows = [];
+  let n = 0;
+  const fake = {
+    rows,
+    failNextSave: null,
+    async create(data) {
+      const row = structuredClone(data);
+      if (rows.some((r) => String(r.interview) === String(row.interview) && r.phase === row.phase)) {
+        throw Object.assign(new Error("duplicate key"), { code: 11000 });
+      }
+      row._id = (++n).toString(16).padStart(24, "0");
+      row.gaps = row.gaps ?? [];
+      row.save = async () => {
+        if (fake.failNextSave) {
+          const name = fake.failNextSave;
+          fake.failNextSave = null;
+          throw Object.assign(new Error(name), { name });
+        }
+      };
+      rows.push(row);
+      return row;
+    },
+    async findOne(q) {
+      return rows.find((r) => matches(r, q)) || null;
+    },
+    async find(q) {
+      return rows.filter((r) => matches(r, q));
     },
   };
   return fake;

@@ -6,11 +6,13 @@ import { DEFAULT_THRESHOLDS, integrityView } from "./integrity.js";
 export const OPEN_STATUSES = [mcq.IN_PROGRESS, voice.VOICE_IN_PROGRESS];
 
 /** The one place that decides what the browser sees, whichever phase the interview is in. */
-export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT_THRESHOLDS } = {}) {
+export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT_THRESHOLDS, requireReferencePhoto = false } = {}) {
   // An interview closed on the ready screen never reached the voice phase, so it has the MCQ-style state.
   const inVoice = voice.isVoiceStatus(doc.status) && !(doc.status === voice.ABANDONED && !doc.voice?.turns?.length);
   const base = inVoice ? voice.publicVoiceState(doc) : mcq.publicState(doc, now);
   const open = OPEN_STATUSES.includes(doc.status);
+  // The ready screen needs to know whether the reference photo is done and whether Start will insist on it.
+  if (base.ready) Object.assign(base, { referencePhoto: !!doc.referencePhoto, requireReferencePhoto });
   return {
     ...base,
     autoSubmitted: !!doc.autoSubmitted,

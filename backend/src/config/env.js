@@ -18,6 +18,9 @@ const schema = z.object({
   INTEGRITY_REVIEW_POINTS: z.coerce.number().int().min(1).max(50).default(2),
   INTEGRITY_HIGH_POINTS: z.coerce.number().int().min(2).max(100).default(6),
   STORAGE_DRIVER: z.enum(["local", "cloudinary"]).default("local"),
+  UPLOADS_DIR: z.string().min(1).default("uploads"), // relative to backend/ (git-ignored)
+  MAX_RECORDING_MB: z.coerce.number().int().min(1).max(1000).default(200), // per phase
+  REQUIRE_REFERENCE_PHOTO: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
 });
 
 const parsed = schema.safeParse(process.env);
