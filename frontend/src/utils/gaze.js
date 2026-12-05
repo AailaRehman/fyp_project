@@ -77,6 +77,9 @@ export class GazeMonitor {
     this.recent = [];
     this.cur = null;
     this.q = { start: 0, samples: 0, faceSamples: 0, events: [] };
+    // Optional. Called ONCE per spell, at the check that makes it an event (not when it ends), with
+    // { type, startedAt, at }. This is the moment to take a picture as evidence.
+    this.onConfirm = null;
   }
 
   /** Call when a new question appears. Times are in milliseconds from any steady clock. */
@@ -104,6 +107,10 @@ export class GazeMonitor {
     } else {
       this._close();
       this.cur = { type, firstAt: t, lastAt: t, count: 1 };
+    }
+    if (this.cur && !this.cur.announced && this.cur.count >= this.cfg.awaySamples) {
+      this.cur.announced = true;
+      this.onConfirm?.({ type: this.cur.type, startedAt: this.cur.firstAt, at: t });
     }
     return state;
   }

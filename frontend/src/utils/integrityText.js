@@ -31,7 +31,8 @@ export function noticeText(n, limit) {
   const l = n.limit ?? limit;
   const text = WHAT[n.type] ?? "Something was noticed.";
   if (n.type === "context_menu") return `${text} This is recorded but does not count as a warning.`;
-  if (!l) return `${text} This is recorded with a picture and shown in your results. Nothing is rejected automatically.`;
+  // Not counted (gaze and screen events) or no limit at all: a picture is kept and it is shown in the results.
+  if (!l || n.counted === false) return `${text} This is recorded with a picture and shown in your results. Nothing is rejected automatically.`;
   const which = n.count ? ` Warning ${n.count} of ${l}.` : " This is recorded.";
   return `${text}${which} After ${l} warnings your interview is submitted automatically.`;
 }

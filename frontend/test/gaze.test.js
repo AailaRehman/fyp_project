@@ -188,3 +188,51 @@ test("calibration refuses too little data and extreme postures", () => {
   assert.equal(m2.calibrate(), false);
   assert.deepEqual(m2.baseline, { yaw: 0, pitch: 0, h: 0, v: 0 });
 });
+
+test("onConfirm fires once, at the check that makes it an event, not when the spell ends", () => {
+  const m = new GazeMonitor();
+  const seen = [];
+  m.onConfirm = (e) => seen.push(e);
+  m.startQuestion(0);
+  m.ingest(NO_FACE, 1000);
+  assert.deepEqual(seen, []); // one check is not enough
+  m.ingest(NO_FACE, 3000);
+  assert.deepEqual(seen, [{ type: "no_face", startedAt: 1000, at: 3000 }]); // confirmed now, while the spell is still going
+  m.ingest(NO_FACE, 5000);
+  m.ingest(NO_FACE, 7000);
+  assert.equal(seen.length, 1); // a long spell is announced once
+  m.ingest(face(), 9000);
+  m.ingest(face(), 11000);
+  assert.equal(seen.length, 1);
+});
+
+test("onConfirm: a glance, a blink and unknown checks announce nothing; a new spell announces again", () => {
+  const m = new GazeMonitor();
+  const seen = [];
+  m.onConfirm = (e) => seen.push(e.type);
+  m.startQuestion(0);
+  m.ingest(face({ yaw: 60 }), 1000); // one glance away
+  m.ingest(face(), 3000);
+  m.ingest(face({ yaw: 60 }), 5000);
+  m.ingest(face({ blink: 0.9, yaw: 0, h: 0, v: 0 }), 7000); // unknown: neither starts nor ends a spell
+  assert.deepEqual(seen, []);
+  m.ingest(face({ yaw: 60 }), 9000);
+  assert.deepEqual(seen, ["looking_away"]); // 5000 and 9000 were away, the blink in between did not break the spell
+  m.ingest(TWO, 11000);
+  m.ingest(TWO, 13000);
+  m.ingest(face(), 15000);
+  m.ingest(NO_FACE, 17000);
+  m.ingest(NO_FACE, 19000);
+  assert.deepEqual(seen, ["looking_away", "multiple_faces", "no_face"]);
+});
+
+test("onConfirm does not change what drain reports", () => {
+  const withHook = new GazeMonitor();
+  const without = new GazeMonitor();
+  withHook.onConfirm = () => {};
+  for (const m of [withHook, without]) {
+    m.startQuestion(0);
+    for (const [f, t] of [[NO_FACE, 1000], [NO_FACE, 3000], [face(), 5000]]) m.ingest(f, t);
+  }
+  assert.deepEqual(withHook.drain(6000), without.drain(6000));
+});

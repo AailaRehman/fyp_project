@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../utils/api.js";
 import { primaryBtn } from "../components/AuthForm.jsx";
-import { useIntegrity } from "../hooks/useIntegrity.js";
-import { useGazeTracker } from "../hooks/useGazeTracker.js";
+import { useInterviewWatch } from "../hooks/useInterviewWatch.js";
 import { useMedia } from "../context/MediaContext.jsx";
 import ReadyScreen from "../components/ReadyScreen.jsx";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
+import CameraPreview from "../components/CameraPreview.jsx";
+import RecordingBadge from "../components/RecordingBadge.jsx";
+import GazeStatus from "../components/GazeStatus.jsx";
 import ViolationLog from "../components/ViolationLog.jsx";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -21,11 +23,11 @@ export default function McqInterview() {
   const [submitting, setSubmitting] = useState(false);
   const [left, setLeft] = useState(0); // milliseconds left for the current question
   const media = useMedia(); // camera, microphone and screen share stay on across the whole interview
-  const gaze = useGazeTracker(media.camera.stream);
   const deadline = useRef(0);
   const selectedRef = useRef(null);
   const sent = useRef(false); // an answer for this question is already on its way
   const autoTried = useRef(false); // the timer has already tried to send for this question
+  const coverage = useRef(null); // what the face check covered for the current question, read once so a retry sends the same
 
   // Show a new state from the server and restart the clock from the time the SERVER says is left.
   const apply = useCallback((s) => {
@@ -45,6 +47,24 @@ export default function McqInterview() {
       setLeft(s.current.remainingMs);
     }
   }, [navigate]);
+
+  // Recording, face check and rule-break watch, only while a question is on screen. The server counts and records;
+  // every event gets a camera picture (and a screenshot if the screen is shared) taken at that moment.
+  const { gaze, integrity, recorder } = useInterviewWatch({
+    id,
+    phase: "mcq",
+    active: !!state?.current,
+    limit: state?.violations?.limit ?? 0,
+    serverCount: state?.violations?.count ?? 0,
+    onAutoSubmit: apply,
+    media,
+  });
+  const gazeRef = useRef(gaze); // read inside submit() without making submit change on every render
+  gazeRef.current = gaze;
+  const questionIndex = state?.current?.index;
+  useEffect(() => {
+    if (questionIndex !== undefined) gaze.startQuestion(); // the face check counts from the moment this question appears
+  }, [questionIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let cancelled = false;
@@ -66,9 +86,13 @@ export default function McqInterview() {
     setSubmitting(true);
     setError("");
     try {
+      if (coverage.current?.index !== state.current.index) {
+        const g = gazeRef.current.drain(); // "unavailable" is sent as such: not checked is not the same as nothing noticed
+        coverage.current = { index: state.current.index, value: { status: g.status, samples: g.samples, faceSamples: g.faceSamples } };
+      }
       const s = await api(`/api/interview/${id}/mcq/answer`, {
         method: "POST",
-        body: { questionIndex: state.current.index, selectedIndex: selectedRef.current },
+        body: { questionIndex: state.current.index, selectedIndex: selectedRef.current, coverage: coverage.current.value },
       });
       apply(s);
     } catch (e) {
@@ -110,15 +134,6 @@ export default function McqInterview() {
     return () => window.removeEventListener("keydown", onKey);
   }, [choose]);
 
-  // Rule-break watch: only while a question is on screen. The server counts and may end the round.
-  const integrity = useIntegrity({
-    id,
-    active: !!state?.current,
-    limit: state?.violations?.limit ?? 0,
-    serverCount: state?.violations?.count ?? 0,
-    onAutoSubmit: apply,
-  });
-
   if (!state) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
@@ -159,6 +174,13 @@ export default function McqInterview() {
       </div>
       <p className="sr-only" aria-live="polite">{secs === 10 ? "10 seconds left" : secs === 5 ? "5 seconds left" : ""}</p>
       <IntegrityBanner {...integrity} />
+      <div className="mt-4 flex items-center gap-3">
+        <CameraPreview stream={media.camera.stream} status={media.camera.status} className="w-28 shrink-0" />
+        <div>
+          <RecordingBadge recorder={recorder} />
+          <GazeStatus status={gaze.status} />
+        </div>
+      </div>
 
       <fieldset key={current.index} className="mt-8" disabled={submitting}>
         <legend className="select-none font-display text-xl font-semibold leading-snug">{current.question}</legend>

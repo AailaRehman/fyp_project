@@ -38,3 +38,11 @@ test("right-click is a note, not a warning, in both modes", () => {
 test("an unknown type still gives a sensible sentence", () => {
   assert.match(noticeText({ type: "new_thing" }, 0), /Something was noticed/);
 });
+
+test("events that never count as warnings do not mention warnings or automatic submission, even with a limit", () => {
+  for (const t of ["looking_away", "no_face", "multiple_faces", "screen_share_stopped"]) {
+    const text = noticeText({ type: t, counted: false }, 3);
+    assert.doesNotMatch(text, /Warning|submitted automatically|of 3/, t);
+    assert.match(text, /recorded with a picture/);
+  }
+});

@@ -6,8 +6,8 @@ import CameraPreview from "../components/CameraPreview.jsx";
 import { useMedia } from "../context/MediaContext.jsx";
 import GazeStatus from "../components/GazeStatus.jsx";
 import { useSpeechAnswer } from "../hooks/useSpeechAnswer.js";
-import { useGazeTracker } from "../hooks/useGazeTracker.js";
-import { useIntegrity } from "../hooks/useIntegrity.js";
+import { useInterviewWatch } from "../hooks/useInterviewWatch.js";
+import RecordingBadge from "../components/RecordingBadge.jsx";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import ViolationLog from "../components/ViolationLog.jsx";
 import { ruleText } from "../utils/integrityText.js";
@@ -38,7 +38,6 @@ export default function VoiceInterview() {
   const media = useMedia(); // shared with the multiple-choice round, so the camera is already on
   const cam = media.camera;
   const sp = useSpeechAnswer();
-  const gaze = useGazeTracker(cam.stream);
   const pending = useRef(null);
   const submitRef = useRef(null);
   const supported = supportsVoiceInterview();
@@ -136,13 +135,16 @@ export default function VoiceInterview() {
     if (phase === "listening" && sp.text.length >= MAX_CHARS) submitRef.current(false);
   }, [sp.text, phase]);
 
-  // Rule-break watch: only while the interview is running (not on the ready screen, where permission prompts appear).
-  const integrity = useIntegrity({
+  // Recording, face check and rule-break watch: only while the interview is running (not on the ready screen, where
+  // permission prompts appear). Every event gets a camera picture, and a screenshot if the screen is shared.
+  const { gaze, integrity, recorder } = useInterviewWatch({
     id,
+    phase: "voice",
     active: !gate && !!state?.turn,
     limit: state?.violations?.limit ?? 0,
     serverCount: state?.violations?.count ?? 0,
     onAutoSubmit: (s) => applyState(s),
+    media,
   });
 
   // ---------- screens ----------
@@ -183,9 +185,9 @@ export default function VoiceInterview() {
               <ul className="space-y-2 text-muted">
                 <li>You answer by speaking. Typing is switched off.</li>
                 <li>Each new question is based on what you just said.</li>
-                <li>Your camera stays on during the interview.</li>
+                <li>Your camera and microphone stay on and are recorded during the interview. The recording is saved so a person can review it.</li>
                 <li>Long silences are noted and shown with your results. A short pause to think is normal.</li>
-                <li>Your camera is also used to notice if you look away from the screen for several seconds. This is worked out inside your browser: no pictures are sent anywhere, only a note of when it happened.</li>
+                <li>Your camera is also used to notice if you look away from the screen for several seconds, or if your face is out of view or another face appears. This is worked out inside your browser. When it happens, a camera picture (and a screenshot, if you shared your screen) is saved as evidence and shown in your results.</li>
                 <li>{ruleText(state.violations?.limit ?? 0)} Right-click is turned off.</li>
                 <li>Use Chrome or Edge, and keep your internet connection on, because speech recognition needs it.</li>
               </ul>
@@ -285,6 +287,7 @@ export default function VoiceInterview() {
           <div className="ml-auto w-40 md:ml-0 md:w-auto md:sticky md:top-20">
             <CameraPreview stream={cam.stream} status={cam.status} />
             <GazeStatus status={gaze.status} />
+            <RecordingBadge recorder={recorder} />
           </div>
         </div>
       </div>
