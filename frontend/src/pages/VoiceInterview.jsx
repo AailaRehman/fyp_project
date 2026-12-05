@@ -3,12 +3,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../utils/api.js";
 import { primaryBtn } from "../components/AuthForm.jsx";
 import CameraPreview from "../components/CameraPreview.jsx";
-import { useCamera } from "../hooks/useCamera.js";
+import { useMedia } from "../context/MediaContext.jsx";
+import GazeStatus from "../components/GazeStatus.jsx";
 import { useSpeechAnswer } from "../hooks/useSpeechAnswer.js";
 import { useGazeTracker } from "../hooks/useGazeTracker.js";
 import { useIntegrity } from "../hooks/useIntegrity.js";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import ViolationLog from "../components/ViolationLog.jsx";
+import { ruleText } from "../utils/integrityText.js";
 import { canSpeak, speak, stopSpeaking, supportsVoiceInterview } from "../utils/speech.js";
 
 const MAX_ANSWER_MS = 180000; // one answer can last at most 3 minutes
@@ -33,7 +35,8 @@ export default function VoiceInterview() {
   const [readAloud, setReadAloud] = useState(canSpeak());
   const [round, setRound] = useState(0); // goes up every time the server sends a new state
   const [starting, setStarting] = useState(false);
-  const cam = useCamera();
+  const media = useMedia(); // shared with the multiple-choice round, so the camera is already on
+  const cam = media.camera;
   const sp = useSpeechAnswer();
   const gaze = useGazeTracker(cam.stream);
   const pending = useRef(null);
@@ -59,7 +62,7 @@ export default function VoiceInterview() {
     if (s.result && s.phase === "interview") {
       sp.cancel();
       stopSpeaking();
-      cam.stop();
+      media.stopAll();
     }
   }
 
@@ -137,7 +140,7 @@ export default function VoiceInterview() {
   const integrity = useIntegrity({
     id,
     active: !gate && !!state?.turn,
-    limit: state?.violations?.limit ?? 3,
+    limit: state?.violations?.limit ?? 0,
     serverCount: state?.violations?.count ?? 0,
     onAutoSubmit: (s) => applyState(s),
   });
@@ -183,10 +186,7 @@ export default function VoiceInterview() {
                 <li>Your camera stays on during the interview.</li>
                 <li>Long silences are noted and shown with your results. A short pause to think is normal.</li>
                 <li>Your camera is also used to notice if you look away from the screen for several seconds. This is worked out inside your browser: no pictures are sent anywhere, only a note of when it happened.</li>
-                <li>
-                  Switching to another tab or window, copying, cutting and pasting are not allowed and are recorded as warnings. After {state.violations?.limit ?? 3} warnings
-                  the interview is submitted automatically and ends with a verdict of Reject. Right-click is turned off.
-                </li>
+                <li>{ruleText(state.violations?.limit ?? 0)} Right-click is turned off.</li>
                 <li>Use Chrome or Edge, and keep your internet connection on, because speech recognition needs it.</li>
               </ul>
               <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -293,16 +293,6 @@ export default function VoiceInterview() {
 }
 
 const GAZE_LABEL = { looking_away: "Looked away from the screen", no_face: "Face not in view", multiple_faces: "More than one face in view" };
-
-function GazeStatus({ status }) {
-  const text = {
-    idle: "",
-    loading: "Gaze check: getting ready...",
-    on: "Gaze check: on",
-    unavailable: "Gaze check: not available. The interview works without it.",
-  }[status];
-  return text ? <p className="mt-2 text-xs text-muted" data-testid="gaze-status">{text}</p> : null;
-}
 
 function gazeSummary(g) {
   if (!g || g.status === "unavailable") return "Gaze tracking was not available, so where you looked was not checked.";

@@ -1,0 +1,46 @@
+/* Words shown to the candidate when something is recorded. Since Step 9A nothing ends the interview by default
+   (limit 0), the text must not promise an automatic submission unless the server really has a limit. */
+export const WHAT = {
+  tab_switch: "You left the interview page.",
+  window_blur: "The interview window lost focus.",
+  copy: "Copying is not allowed.",
+  cut: "Cutting is not allowed.",
+  paste: "Pasting is not allowed.",
+  context_menu: "Right-click is turned off during the interview.",
+  screen_share_stopped: "Your screen sharing stopped.",
+  looking_away: "You looked away from the screen.",
+  no_face: "Your face was not in view of the camera.",
+  multiple_faces: "More than one face was in view of the camera.",
+};
+
+export const LABEL = {
+  tab_switch: "left the page (switched tab or minimised)",
+  window_blur: "switched to another window",
+  copy: "tried to copy",
+  cut: "tried to cut",
+  paste: "tried to paste",
+  context_menu: "used right-click",
+  screen_share_stopped: "stopped sharing the screen",
+  looking_away: "looked away from the screen",
+  no_face: "was out of view of the camera",
+  multiple_faces: "had more than one face in view",
+};
+
+/** limit 0 = evidence mode: recorded, shown in the results, nothing ends the interview. */
+export function noticeText(n, limit) {
+  const l = n.limit ?? limit;
+  const text = WHAT[n.type] ?? "Something was noticed.";
+  if (n.type === "context_menu") return `${text} This is recorded but does not count as a warning.`;
+  if (!l) return `${text} This is recorded with a picture and shown in your results. Nothing is rejected automatically.`;
+  const which = n.count ? ` Warning ${n.count} of ${l}.` : " This is recorded.";
+  return `${text}${which} After ${l} warnings your interview is submitted automatically.`;
+}
+
+export const strikesText = (count, limit) => (limit ? `Warnings used: ${count} of ${limit}` : `Recorded so far: ${count}`);
+
+/** The rule sentence on the ready screen. */
+export function ruleText(limit) {
+  return limit
+    ? `Switching to another tab or window, copying, cutting and pasting are recorded as warnings. After ${limit} warnings the interview is submitted automatically and ends with a verdict of Reject.`
+    : "Switching to another tab or window, copying, cutting and pasting are recorded with a picture and shown in your results. Nothing is rejected automatically.";
+}

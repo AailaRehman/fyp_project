@@ -108,3 +108,15 @@ Everything is saved on the local disk under `backend/uploads/` (git-ignored) thr
 - **Link tokens:** `<img>` and `<video>` cannot send a header, so `GET /api/interview/:id/files-token` gives a token valid 5 minutes for that one interview and user; add `?ft=TOKEN` to the file URL. It is signed with a different key than the login token, so one cannot be used as the other, and it cannot be used for uploads or for the rest of the API.
 - **Retention:** files older than `EVIDENCE_RETENTION_DAYS` (30, counted from when the interview was created) are deleted by a job that runs when the server starts and then every 24 hours, or by hand with `npm run purge` (in `backend`). The events stay (type, time, question), the pictures, reference photo and video go; events then say `evidenceNote: "purged"`.
 - Not tested: real MongoDB, large real recordings, and the browser side of all this (next parts).
+
+## Ready screen before the multiple-choice round (Step 9A, part 1C)
+`/interview/:id/mcq` now shows a ready screen first. The question and the timer start only when the candidate presses Start (the server starts the clock, so time spent on this screen costs nothing).
+1. **Read and agree:** what is recorded, who can see it (practice: only the candidate), how long it is kept (`retentionDays` from the server), what happens when something is noticed, the rules, and a required tick-box. The text and its version are in `frontend/src/utils/consent.js` (`CONSENT_TEXT_VERSION` must equal the server's `CONSENT_VERSION`; if they differ the page asks for a refresh).
+2. **Camera and microphone** (required).
+3. **Screen share** (optional in practice mode). Uses `getDisplayMedia` and checks `displaySurface === "monitor"`. A window or tab is refused and the candidate is asked to share the entire screen or continue without. A test screenshot is taken right away, so the consent never promises screen pictures that cannot be taken. If the browser does not report the surface, the page says it could not verify.
+4. **Reference photo** (JPEG, uploaded to the server).
+5. **Start**, which stays disabled and lists what is missing. The face check is calibrated at this moment.
+- The camera, microphone and screen share live in `context/MediaContext.jsx`, so they stay on from the multiple-choice round into the voice interview and are switched off when the candidate leaves the interview pages or fails the round.
+- Warning texts no longer promise an automatic submission unless the server has a limit above 0 (`utils/integrityText.js`).
+- Browser test with a fake camera and a fake screen share: `tests-e2e/ready_screen.py` (needs `node tests-e2e/server.mjs` on port 5000 and `vite preview --port 4173`).
+- Not done in this part: the face check and snapshots are not yet sent from the multiple-choice round, and nothing is recorded yet (next part).

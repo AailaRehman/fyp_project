@@ -55,6 +55,7 @@ test("a new interview waits on the ready screen: no question, no answer key, no 
   assert.equal(s.body.ready, true);
   assert.equal(s.body.current, undefined);
   assert.equal(s.body.consentVersion, CONSENT_VERSION);
+  assert.deepEqual([s.body.mode, s.body.retentionDays, s.body.referencePhoto], ["practice", 30, false]); // what the ready screen needs to word the consent
   assert.equal(JSON.stringify(s.body).includes("Call 1 question"), false); // not even the question text
   assert.equal(row(s.body.id).mcq.questionStartedAt, null);
   assert.equal((await mcq(cand, s.body.id, 0, 0)).status, 409);

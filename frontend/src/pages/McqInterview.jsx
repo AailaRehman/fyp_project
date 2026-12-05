@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../utils/api.js";
 import { primaryBtn } from "../components/AuthForm.jsx";
 import { useIntegrity } from "../hooks/useIntegrity.js";
+import { useGazeTracker } from "../hooks/useGazeTracker.js";
+import { useMedia } from "../context/MediaContext.jsx";
+import ReadyScreen from "../components/ReadyScreen.jsx";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import ViolationLog from "../components/ViolationLog.jsx";
 
@@ -17,6 +20,8 @@ export default function McqInterview() {
   const [selected, setSelected] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [left, setLeft] = useState(0); // milliseconds left for the current question
+  const media = useMedia(); // camera, microphone and screen share stay on across the whole interview
+  const gaze = useGazeTracker(media.camera.stream);
   const deadline = useRef(0);
   const selectedRef = useRef(null);
   const sent = useRef(false); // an answer for this question is already on its way
@@ -88,6 +93,12 @@ export default function McqInterview() {
     return () => clearInterval(t);
   }, [state, submit]);
 
+  // A failed round ends the interview here: switch the camera and screen share off. A passed round keeps them for the voice interview.
+  const failedRound = !!state?.result && !state.result.passed;
+  useEffect(() => {
+    if (failedRound) media.stopAll();
+  }, [failedRound]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keys 1 to 4 pick an option.
   useEffect(() => {
     const onKey = (e) => {
@@ -103,7 +114,7 @@ export default function McqInterview() {
   const integrity = useIntegrity({
     id,
     active: !!state?.current,
-    limit: state?.violations?.limit ?? 3,
+    limit: state?.violations?.limit ?? 0,
     serverCount: state?.violations?.count ?? 0,
     onAutoSubmit: apply,
   });
@@ -122,6 +133,9 @@ export default function McqInterview() {
       </main>
     );
   }
+
+  // Ready screen first: consent, camera, reference photo. The server starts the clock when Start is pressed.
+  if (state.ready) return <ReadyScreen state={state} media={media} gaze={gaze} onStarted={apply} />;
 
   if (state.result) return <Result state={state} />;
 

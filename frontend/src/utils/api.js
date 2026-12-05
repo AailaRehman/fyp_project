@@ -35,6 +35,24 @@ export async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
+/** Sends raw bytes (a picture or a video chunk). Same login and error handling as api(). */
+export async function apiUpload(path, blob, { method = "PUT", headers = {} } = {}) {
+  const token = tokenStore.get();
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, {
+      method,
+      headers: { "Content-Type": "application/octet-stream", ...(token && { Authorization: `Bearer ${token}` }), ...headers },
+      body: blob,
+    });
+  } catch {
+    throw new ApiError(0, { error: "network_error" });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
 export function errorMessage(e) {
   const b = e?.body;
   if (b?.issues?.length) return b.issues.map((i) => i.message).join(". ");
@@ -51,6 +69,11 @@ export function errorMessage(e) {
     mcq_not_passed: "You need at least 60% in the multiple-choice round before the voice interview.",
     interview_abandoned: "This interview was closed because it was left idle. Please start a new one.",
     already_completed: "This interview is already finished.",
+    reference_photo_required: "Take your reference photo first.",
+    consent_outdated: "The rules were updated. Please refresh the page and agree again.",
+    invalid_image: "The picture could not be used. Please try again.",
+    already_started: "The interview has already started.",
+    payload_too_large: "The picture was too large. Please try again.",
   };
   return map[e?.message] || "Something went wrong. Please try again.";
 }

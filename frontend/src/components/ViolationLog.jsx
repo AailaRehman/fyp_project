@@ -1,11 +1,5 @@
-const LABEL = {
-  tab_switch: "left the page (switched tab or minimised)",
-  window_blur: "switched to another window",
-  copy: "tried to copy",
-  cut: "tried to cut",
-  paste: "tried to paste",
-  context_menu: "used right-click",
-};
+import { LABEL } from "../utils/integrityText.js";
+
 const PHASE = { mcq: "Multiple-choice", voice: "Voice" };
 
 /** What was recorded about rule breaks, shown with the results. Shows nothing for a clean interview. */
@@ -23,12 +17,12 @@ export default function ViolationLog({ state }) {
       {items.length > 0 && (
         <>
           <p className="mt-1 text-sm text-muted">
-            Recorded during the interview ({v.count} of {v.limit} warnings used):
+            Recorded during the interview{v.limit ? ` (${v.count} of ${v.limit} warnings used)` : ""}:
           </p>
           <ul className="mt-1 text-sm">
             {items.map((i, n) => (
               <li key={n}>
-                {PHASE[i.phase]} question {i.questionNumber}: you {LABEL[i.type]}.{i.counted ? "" : " (not counted)"}
+                {PHASE[i.phase]} question {i.questionNumber}: you {LABEL[i.type] ?? i.type}.{i.counted ? "" : " (not counted)"}
               </li>
             ))}
           </ul>

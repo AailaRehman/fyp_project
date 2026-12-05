@@ -117,7 +117,7 @@ const badRequest = (res, parsed) =>
 
 export function makeInterviewController({
   Interview, ai, now = () => new Date(), limitSeconds, voiceQuestions = 5, idleMinutes = 30,
-  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null, requireReferencePhoto = false,
+  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null, requireReferencePhoto = false, retentionDays = 30,
 }) {
   const aiFail = (res, e) => {
     if (!(e instanceof AiError)) throw e;
@@ -154,7 +154,7 @@ export function makeInterviewController({
     return doc;
   }
 
-  const view = (doc, t) => publicState(doc, t, { violationLimit, thresholds, requireReferencePhoto });
+  const view = (doc, t) => publicState(doc, t, { violationLimit, thresholds, requireReferencePhoto, retentionDays });
 
   // What the browser needs to know after an event: its number, and whether a picture may be uploaded for it.
   const eventInfo = (e) => (e ? { eventSeq: e.seq, evidenceAllowed: e.evidenceAllowed, evidenceNote: e.evidenceNote } : { eventSeq: null, evidenceAllowed: false, evidenceNote: null });

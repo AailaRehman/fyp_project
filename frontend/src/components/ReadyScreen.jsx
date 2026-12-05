@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, apiUpload, errorMessage } from "../utils/api.js";
+import { primaryBtn } from "./AuthForm.jsx";
+import CameraPreview from "./CameraPreview.jsx";
+import GazeStatus from "./GazeStatus.jsx";
+import { RULES, consentBody, consentMatches, consentSections } from "../utils/consent.js";
+import { readiness } from "../utils/capture.js";
+import { snapshotFromStream } from "../utils/frames.js";
+
+const secondaryBtn = "rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface disabled:opacity-50";
+
+function Step({ n, title, done, children }) {
+  return (
+    <section className="rounded-lg border border-line p-4">
+      <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+        <span aria-hidden="true" className={`flex h-6 w-6 items-center justify-center rounded-full border text-sm ${done ? "border-brand bg-brand text-brand-ink" : "border-line text-muted"}`}>{done ? "✓" : n}</span>
+        {title}
+        {done && <span className="sr-only"> (done)</span>}
+      </h2>
+      <div className="mt-3 space-y-3 text-sm">{children}</div>
+    </section>
+  );
+}
+
+/* The ready screen before the multiple-choice round: consent and rules, camera and microphone, optional screen
+   share, reference photo, then Start. The server starts the clock only when Start is pressed. */
+export default function ReadyScreen({ state, media, gaze, onStarted }) {
+  const { camera, screen } = media;
+  const [ticked, setTicked] = useState(false);
+  const [photo, setPhoto] = useState({ status: state.referencePhoto ? "done" : "idle", url: null });
+  const [screenCheck, setScreenCheck] = useState(null); // ok | failed: did a test screenshot work?
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const urlRef = useRef(null);
+
+  const screenOn = screen.status === "on" && screenCheck === "ok";
+  const text = consentSections({ mode: state.mode, retentionDays: state.retentionDays, screenOn });
+  const cameraOn = camera.status === "on" && !!camera.stream;
+  const ready = readiness({
+    consentTicked: ticked,
+    versionOk: consentMatches(state.consentVersion),
+    cameraOn,
+    hasAudio: !cameraOn || camera.stream.getAudioTracks().length > 0,
+    photoDone: photo.status === "done",
+    photoRequired: state.requireReferencePhoto !== false,
+    screenStatus: screen.status,
+  });
+
+  // Prove that a screenshot can really be taken from the share, so the consent never promises one that will fail.
+  useEffect(() => {
+    if (screen.status !== "on") {
+      setScreenCheck(null);
+      return undefined;
+    }
+    let cancelled = false;
+    screen.grab().then((blob) => !cancelled && setScreenCheck(blob ? "ok" : "failed"));
+    return () => { cancelled = true; };
+  }, [screen.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => urlRef.current && URL.revokeObjectURL(urlRef.current), []);
+
+  async function takePhoto() {
+    setError("");
+    setPhoto((p) => ({ ...p, status: "uploading" }));
+    try {
+      const blob = await snapshotFromStream(camera.stream);
+      await apiUpload(`/api/interview/${state.id}/reference-photo`, blob);
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      urlRef.current = URL.createObjectURL(blob);
+      setPhoto({ status: "done", url: urlRef.current });
+    } catch (e) {
+      setPhoto((p) => ({ ...p, status: p.url ? "done" : "idle" }));
+      setError(e?.status ? errorMessage(e) : "The photo could not be taken. Check that your camera is on and try again.");
+    }
+  }
+
+  async function start() {
+    if (!ready.ready || starting) return;
+    setStarting(true);
+    setError("");
+    gaze.calibrate(); // "this is how I sit when I look at the screen"
+    try {
+      onStarted(await api(`/api/interview/${state.id}/mcq/begin`, { method: "POST", body: { consent: consentBody({ screenCapture: screenOn }) } }));
+    } catch (e) {
+      if (e.status === 409 && e.body?.state) return onStarted(e.body.state);
+      setError(errorMessage(e));
+      setStarting(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6" data-testid="ready-screen">
+      <h1 className="font-display text-3xl font-bold tracking-tight">Before you start</h1>
+      <p className="mt-2 text-muted">
+        {state.role} ({state.level}) - {state.total} multiple-choice questions, {state.limitSeconds} seconds each. The timer starts only when you press Start below.
+      </p>
+
+      <div className="mt-8 grid gap-8 md:grid-cols-[1fr_20rem]">
+        <div className="space-y-5">
+          <Step n={1} title="Read and agree" done={ticked}>
+            <p className="font-medium">What is recorded</p>
+            <ul className="list-disc space-y-1 pl-5 text-muted">{text.recorded.map((t) => <li key={t}>{t}</li>)}</ul>
+            <p><strong>Who can see it:</strong> <span className="text-muted">{text.who}</span></p>
+            <p><strong>How long it is kept:</strong> <span className="text-muted">{text.retention}</span></p>
+            <p><strong>If something is noticed:</strong> <span className="text-muted">{text.evidence}</span></p>
+            <p><strong>Stopping:</strong> <span className="text-muted">{text.stop}</span></p>
+            <p className="font-medium">Rules</p>
+            <ul className="list-disc space-y-1 pl-5 text-muted">{RULES.map((r) => <li key={r}>{r}</li>)}</ul>
+            <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand">
+              <input type="checkbox" data-testid="consent-checkbox" className="mt-1 h-4 w-4" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
+              <span>I have read this, I agree to be recorded and checked as described, and I will follow the rules.</span>
+            </label>
+          </Step>
+
+          <Step n={2} title="Camera and microphone" done={cameraOn}>
+            {!cameraOn ? (
+              <button onClick={camera.start} disabled={camera.status === "asking"} data-testid="camera-start" className={primaryBtn + " w-auto px-6"}>
+                {camera.status === "asking" ? "Waiting for permission..." : "Turn on camera and microphone"}
+              </button>
+            ) : (
+              <p className="text-muted">Camera and microphone are on. Sit so your face is clearly in view.</p>
+            )}
+            {camera.status === "denied" && <p role="alert" className="text-danger">Camera or microphone access was blocked. Click the lock icon in the address bar, allow both, then try again.</p>}
+            {camera.status === "error" && <p role="alert" className="text-danger">No camera or microphone could be opened. Check that they are connected and not used by another app.</p>}
+            {camera.status === "ended" && <p role="alert" className="text-danger">Your camera turned off. <button onClick={camera.start} className="underline">Turn it on again</button></p>}
+          </Step>
+
+          <Step n={3} title="Share your screen (optional)" done={screenOn}>
+            <p className="text-muted">If you share your whole screen, a single screenshot is taken whenever something is noticed. It is never a screen recording. You can skip this.</p>
+            {screen.status === "unsupported" ? (
+              <p className="text-muted">Screen sharing is not available in this browser or device. You can continue without it.</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                {!screenOn && (
+                  <button onClick={screen.start} disabled={screen.status === "asking"} data-testid="screen-share-start" className={secondaryBtn}>
+                    {screen.status === "asking" ? "Choose what to share..." : "Share my whole screen"}
+                  </button>
+                )}
+                {screen.status === "on" && <button onClick={screen.stop} className={secondaryBtn}>Stop sharing</button>}
+                {screen.status === "wrong_surface" && <button onClick={screen.stop} className="text-sm underline">Continue without sharing</button>}
+              </div>
+            )}
+            {screen.status === "wrong_surface" && <p role="alert" data-testid="screen-wrong" className="text-danger">You shared a window or a tab. Please share your <strong>entire screen</strong>, or continue without sharing.</p>}
+            {screen.status === "on" && screenCheck === "ok" && <p className="text-muted" data-testid="screen-ok">Screen sharing works.{screen.verified ? "" : " Your browser did not say whether this is the whole screen, so please make sure it is."}</p>}
+            {screen.status === "on" && screenCheck === "failed" && <p role="alert" className="text-danger">Sharing started, but a screenshot could not be taken, so screen pictures will not be taken. <button onClick={screen.start} className="underline">Try again</button></p>}
+            {screen.status === "ended" && <p role="alert" className="text-danger">Screen sharing stopped. You can share again or continue without it.</p>}
+            {screen.status === "denied" && <p className="text-muted">Screen sharing was not allowed. You can continue without it.</p>}
+            {screen.status === "error" && <p className="text-muted">Screen sharing could not start. You can continue without it.</p>}
+          </Step>
+
+          <Step n={4} title="Reference photo" done={photo.status === "done"}>
+            <p className="text-muted">A photo of your face now, so a person can compare it with the camera pictures later. No face recognition is used.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button onClick={takePhoto} disabled={!cameraOn || photo.status === "uploading"} data-testid="photo-take" className={secondaryBtn}>
+                {photo.status === "uploading" ? "Saving..." : photo.status === "done" ? "Retake photo" : "Take photo"}
+              </button>
+              {photo.url && <img src={photo.url} alt="Your reference photo" className="h-16 rounded-md border border-line" />}
+              {photo.status === "done" && !photo.url && <span className="text-muted">Photo saved.</span>}
+            </div>
+            {!cameraOn && <p className="text-muted">Turn on the camera first.</p>}
+          </Step>
+
+          <Step n={5} title="Start" done={false}>
+            <p className="text-muted">Sit the way you will during the test and look at the screen, then press Start. The first question appears and the timer begins.</p>
+            {ready.messages.length > 0 && (
+              <ul className="list-disc pl-5 text-muted" data-testid="missing-list">{ready.messages.map((m) => <li key={m}>{m}</li>)}</ul>
+            )}
+            <button onClick={start} disabled={!ready.ready || starting} data-testid="start-button" className={primaryBtn + " w-auto px-8"}>
+              {starting ? "Starting..." : "Start the multiple-choice round"}
+            </button>
+            {error && <p role="alert" className="text-danger">{error}</p>}
+            <Link to="/candidate" className="inline-block text-sm text-brand underline">Back to dashboard</Link>
+          </Step>
+        </div>
+
+        <div className="md:sticky md:top-6 md:self-start">
+          <CameraPreview stream={camera.stream} status={camera.status} />
+          <GazeStatus status={gaze.status} />
+        </div>
+      </div>
+    </main>
+  );
+}
