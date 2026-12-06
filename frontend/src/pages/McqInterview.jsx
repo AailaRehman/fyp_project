@@ -9,7 +9,7 @@ import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import CameraPreview from "../components/CameraPreview.jsx";
 import RecordingBadge from "../components/RecordingBadge.jsx";
 import GazeStatus from "../components/GazeStatus.jsx";
-import ViolationLog from "../components/ViolationLog.jsx";
+import EvidenceView from "../components/EvidenceView.jsx";
 
 const LETTERS = ["A", "B", "C", "D"];
 const clock = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
@@ -234,7 +234,6 @@ function Result({ state }) {
         <p className="mt-3 text-muted">Your score is below the pass mark, so the interview ends here with a verdict of <strong className="text-ink">{r.verdict}</strong>. You can start another practice interview whenever you like.</p>
       )
       )}
-      <ViolationLog state={state} />
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
         {r.passed && <Link to={`/interview/${state.id}/voice`} className={primaryBtn + " inline-block w-auto px-6 text-center"}>Start the voice interview</Link>}
@@ -259,6 +258,7 @@ function Result({ state }) {
           </ol>
         </section>
       )}
+      <EvidenceView state={state} id={state.id} />
     </main>
   );
 }

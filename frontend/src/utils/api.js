@@ -1,6 +1,9 @@
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const TOKEN_KEY = "si_token";
 
+/** URL of a stored file with a short link token (for <img> and <video>, which cannot send a header). */
+export const fileUrl = (path, token) => `${API}${path}?ft=${encodeURIComponent(token)}`;
+
 export const tokenStore = {
   get: () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
   set: (t) => { try { localStorage.setItem(TOKEN_KEY, t); } catch {} },

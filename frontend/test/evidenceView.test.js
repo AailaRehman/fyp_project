@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { coverageInfo, coverageWarning, eventTitle, eventWhere, formatOffset, groupByPhase, levelInfo, noPictureText, recordingInfo, seekSeconds } from "../src/utils/evidenceView.js";
+
+test("the three levels have a label, and the high one says it is not a verdict", () => {
+  assert.equal(levelInfo("clean").label, "Clean");
+  assert.equal(levelInfo("needs_review").label, "Needs review");
+  assert.equal(levelInfo("high_concern").label, "High concern");
+  assert.match(levelInfo("high_concern").text, /not a verdict/);
+  assert.equal(levelInfo("what").label, "Not available"); // never crashes on an unexpected value
+  assert.equal(levelInfo(undefined).label, "Not available");
+});
+
+test("time in the video is shown as minutes and seconds", () => {
+  assert.equal(formatOffset(0), "0:00");
+  assert.equal(formatOffset(4621), "0:05");
+  assert.equal(formatOffset(65400), "1:05");
+  assert.equal(formatOffset(3600000), "60:00");
+  for (const bad of [null, undefined, -5, NaN, "x"]) assert.equal(formatOffset(bad), "-", String(bad));
+});
+
+test("coverage: only 'on' is fully checked; unknown is NOT treated as on", () => {
+  assert.equal(coverageInfo("on").warn, false);
+  for (const s of ["partial", "unavailable", "unknown", undefined, "weird"]) assert.equal(coverageInfo(s).warn, true, String(s));
+  assert.match(coverageInfo("unavailable").text, /not checked/);
+  assert.match(coverageInfo("unknown").text, /may not have run/);
+});
+
+test("a clean-looking result with unchecked parts carries a warning", () => {
+  const ok = { mcq: { status: "on" }, voice: { status: "on" } };
+  assert.equal(coverageWarning(ok), null);
+  assert.match(coverageWarning({ mcq: { status: "on" }, voice: { status: "unavailable" } }), /voice interview.*does not mean/);
+  assert.match(coverageWarning({ mcq: { status: "unknown" }, voice: { status: "partial" } }), /multiple-choice round, voice interview/);
+  assert.equal(coverageWarning({ mcq: { status: "on" }, voice: { status: "unknown" } }, ["mcq"]), null); // a round that never happened is not a gap
+  assert.equal(coverageWarning(undefined), null);
+});
+
+test("recording status: complete, incomplete, unfinished, missing, deleted", () => {
+  assert.deepEqual(recordingInfo({ exists: true, status: "complete", durationMs: 65000 }), { label: "Recording complete (1:05).", warn: false, playable: true });
+  const inc = recordingInfo({ exists: true, status: "incomplete", gaps: [2, 5], durationMs: 20000 });
+  assert.deepEqual([inc.warn, inc.playable], [true, true]);
+  assert.match(inc.label, /2 short parts missing/);
+  assert.match(recordingInfo({ exists: true, status: "incomplete", gaps: [2] }).label, /1 short part missing/);
+  const open = recordingInfo({ exists: true, status: "recording", chunks: 4 });
+  assert.deepEqual([open.warn, open.playable], [true, true]);
+  assert.equal(recordingInfo({ exists: true, status: "recording", chunks: 0 }).playable, false);
+  assert.deepEqual(recordingInfo({ exists: false }), { label: "No recording was saved.", warn: true, playable: false });
+  assert.equal(recordingInfo(undefined).playable, false);
+  const gone = recordingInfo({ exists: true, purged: true, status: "complete" });
+  assert.deepEqual([gone.playable, gone.warn], [false, false]);
+  assert.match(gone.label, /deleted/);
+});
+
+test("every known event type has a sentence, and unknown ones still read sensibly", () => {
+  for (const type of ["tab_switch", "window_blur", "copy", "cut", "paste", "context_menu", "screen_share_stopped", "looking_away", "no_face", "multiple_faces"]) {
+    assert.match(eventTitle({ type }), /\.$/, type);
+    assert.doesNotMatch(eventTitle({ type }), /You was|undefined/, type);
+  }
+  assert.equal(eventTitle({ type: "tab_switch" }), "You left the interview page (switched tab or minimised).");
+  assert.equal(eventTitle({ type: "no_face" }), "Your face was not in view of the camera.");
+  assert.equal(eventTitle({ type: "future_type" }), "Something was noticed.");
+});
+
+test("where an event happened", () => {
+  assert.equal(eventWhere({ phase: "mcq", questionNumber: 2, videoOffsetMs: 65000 }), "Multiple-choice · question 2 · 1:05 in the video");
+  assert.equal(eventWhere({ phase: "voice", questionNumber: 1, videoOffsetMs: null }), "Voice · question 1"); // no recording position: nothing invented
+  assert.equal(eventWhere({ phase: "voice", questionNumber: 3 }), "Voice · question 3");
+  assert.equal(eventWhere({ phase: "mcq", questionNumber: 1, videoOffsetMs: 0 }), "Multiple-choice · question 1 · 0:00 in the video");
+});
+
+test("why an event has no picture", () => {
+  const none = { evidence: { snapshot: false, screen: false } };
+  assert.equal(noPictureText({ evidence: { snapshot: true, screen: false } }), null);
+  assert.equal(noPictureText({ evidence: { snapshot: false, screen: true } }), null);
+  assert.match(noPictureText({ ...none, evidenceNote: "rate_limited" }), /taken a few seconds earlier/);
+  assert.match(noPictureText({ ...none, evidenceNote: "cap_reached" }), /limit of pictures/);
+  assert.match(noPictureText({ ...none, evidenceNote: "purged" }), /deleted after the retention period/);
+  assert.match(noPictureText({ ...none, evidenceNote: null }), /No picture was saved/); // e.g. the upload failed
+  assert.match(noPictureText({}), /No picture was saved/);
+});
+
+test("jumping in the video starts a little before the event and never before zero", () => {
+  assert.equal(seekSeconds({ videoOffsetMs: 10000 }), 7);
+  assert.equal(seekSeconds({ videoOffsetMs: 2000 }), 0);
+  assert.equal(seekSeconds({ videoOffsetMs: 10000 }, 0), 10);
+  assert.equal(seekSeconds({ videoOffsetMs: null }), null);
+  assert.equal(seekSeconds({}), null);
+});
+
+test("events are grouped by phase and keep their order", () => {
+  const t = [{ phase: "mcq", type: "a" }, { phase: "voice", type: "b" }, { phase: "mcq", type: "c" }];
+  const g = groupByPhase(t);
+  assert.deepEqual(g.mcq.map((e) => e.type), ["a", "c"]);
+  assert.deepEqual(g.voice.map((e) => e.type), ["b"]);
+  assert.deepEqual(groupByPhase([]), { mcq: [], voice: [] });
+});

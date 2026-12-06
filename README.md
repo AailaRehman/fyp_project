@@ -131,3 +131,19 @@ Everything is saved on the local disk under `backend/uploads/` (git-ignored) thr
 - **Screen share stopped**: if the candidate stops sharing during a round, `screen_share_stopped` (serious) is recorded with a camera snapshot.
 - **Browser test with a fake camera, a fake screen share and a stand-in for MediaPipe**: `tests-e2e/recording_evidence.py` (also `ready_screen.py`). Start `E2E_UPLOADS=/tmp/e2e-uploads node tests-e2e/server.mjs` (port 5000, in-memory database) and `vite preview --port 4173` in `frontend`, then run the Python script.
 - **Not tested**: the real MediaPipe models (only the wiring, with a stand-in), real people, a real screen-share picker, a real microphone, long recordings, slow or broken networks in a real browser, and the voice round's recording (only its ready page is checked in the browser). If a candidate closes the tab mid-round the recording stays `recording` (no `finish`), which the report should show as unfinished.
+
+## Evidence view in the results (Step 9A, part 1E)
+At the end of the multiple-choice round and of the voice interview the candidate (practice mode) sees `What was recorded and noticed` (`components/EvidenceView.jsx`), below the answer review:
+- **Integrity level** (Clean, Needs review, High concern) with the sentence that it is not a verdict, and **how much was checked** per round (face check on, partial, unavailable, or unknown). When part of an interview was not checked, a note says that "nothing noticed" does not mean "nothing happened". An empty event list is never shown as proof.
+- **Recordings** per round, with the status (complete, incomplete with the number of missing parts, not finished, none, or deleted) and a player. The status is checked again every 3 seconds while the recorder is still sending its last chunks.
+- **Events** in time order: severity (Note, Warning, Serious), a plain sentence, round, question and position in the video, the camera picture and the screenshot, or the reason there is no picture (rate limit, cap, deleted, or the upload failed), and a button that jumps to a few seconds before the event in the video. Seeking may be rough because the video is saved in small parts.
+- **Reference photo**.
+- Pictures and video load with a short link token (renewed every 4 minutes), never from a public address. Text for the sentences and wording rules are in `utils/evidenceView.js`.
+- The dashboard text now follows the real setting (no promise of automatic submission when the limit is 0) and shows `Integrity: Needs review` or `High concern` next to an interview when it applies.
+- When recruiter sessions arrive (Step 11), this view stays for practice mode; in a session the candidate does not see the answer review, and the recruiter sees the same evidence in the report (Step 12).
+
+### Browser tests for Step 9A (all with a fake camera, a fake screen share, and a stand-in for MediaPipe)
+`tests-e2e/ready_screen.py` and `tests-e2e/recording_evidence.py` (see the commands in the parts above). Together they check: the ready screen, consent, the whole-screen rule, the reference photo, the clock starting at Start, recording and chunk upload, evidence pictures at 5 kinds of events, the rate limit, live face events, coverage, playback of the joined recording, the hand-over to the voice page, and the results page in light, dark and phone size (screenshots go to `E2E_SHOTS`, default `/tmp/e2e-shots`).
+
+## Step 9A: what was NOT tested (be upfront)
+Real MongoDB; the real MediaPipe models (only the wiring, with a stand-in); real people, a real screen-share picker and a real microphone; long recordings and bad networks in a real browser; the voice round's recording and results in a browser (only its ready page); accuracy and thresholds of every automatic check (untuned: expect false alarms). Detection of a second voice, a phone, other people and the camera being covered is planned for Part 2 and Part 3.

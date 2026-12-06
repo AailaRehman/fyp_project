@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api, errorMessage } from "../utils/api.js";
 import { Field, primaryBtn } from "../components/AuthForm.jsx";
+import { ruleText } from "../utils/integrityText.js";
+import { levelInfo } from "../utils/evidenceView.js";
 
 const LEVELS = [
   ["junior", "Junior"],
@@ -46,7 +48,7 @@ export default function CandidateDashboard() {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState(null); // null while loading
   const [historyError, setHistoryError] = useState(false);
-  const [limit, setLimit] = useState(3); // how many warnings end an interview (set by the server)
+  const [limit, setLimit] = useState(0); // how many warnings end an interview; 0 = none (set by the server)
 
   useEffect(() => {
     api("/api/interview/history")
@@ -98,8 +100,7 @@ export default function CandidateDashboard() {
             Below 60% the interview ends.
           </p>
           <p className="text-sm text-muted">
-            While an interview is running, switching to another tab or window, copying, cutting and pasting are recorded as warnings. After {limit} warnings the interview is submitted
-            automatically and ends with a verdict of Reject. Right-click is turned off.
+            During an interview your camera and microphone are recorded, and you are asked to turn them on first. {ruleText(limit)} Right-click is turned off.
           </p>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <button disabled={busy} className={primaryBtn + " sm:w-auto sm:px-6"}>{busy ? "Preparing questions..." : "Start"}</button>
@@ -122,6 +123,7 @@ export default function CandidateDashboard() {
                     <p className="text-sm text-muted">
                       {new Date(h.createdAt).toLocaleString()} · {STATUS[h.status]}
                       {scoreLine(h)}
+                      {h.integrityLevel && h.integrityLevel !== "clean" && <span className="text-signal"> · Integrity: {levelInfo(h.integrityLevel).label}</span>}
                     </p>
                   </div>
                   <Link to={to} className="text-sm text-brand underline">{label}</Link>

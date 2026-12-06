@@ -115,6 +115,31 @@ with sync_playwright() as p:
     expect(pg.get_by_text("Multiple-choice round finished").or_(pg.get_by_text("You passed the multiple-choice round"))).to_be_visible()
     check(True, "round finished through the page")
 
+    # ---- the evidence view in the results (what the candidate sees) ----
+    ev = pg.get_by_test_id("evidence-view")
+    expect(ev).to_be_visible()
+    expect(pg.get_by_test_id("integrity-level")).to_contain_text("High concern")
+    expect(pg.get_by_test_id("integrity-level")).to_contain_text("not a verdict")
+    expect(pg.get_by_test_id("integrity-level")).to_contain_text("The face check ran for the whole round")
+    check(pg.get_by_test_id("coverage-warning").count() == 0, "full coverage: no 'not everything was checked' warning")
+    items = pg.get_by_test_id("event-item")
+    expect(items).to_have_count(5)
+    check("left the interview page" in items.nth(0).inner_text() and "Warning" in items.nth(0).inner_text(), "event list: first item is the tab switch, marked Warning")
+    check("Serious" in items.nth(4).inner_text() and "screen sharing stopped" in items.nth(4).inner_text(), "event list: last item is the stopped screen share, marked Serious")
+    check("another picture of this kind was taken a few seconds earlier" in items.nth(2).inner_text(), "event 3 explains why it has no picture")
+    pg.wait_for_function("() => [...document.querySelectorAll('[data-testid=event-item] img')].length >= 7 && [...document.querySelectorAll('[data-testid=event-item] img')].every(i => i.complete && i.naturalWidth > 0)", timeout=15000)
+    n_img = pg.evaluate("document.querySelectorAll('[data-testid=event-item] img').length")
+    check(n_img == 7, f"all event pictures load in the page ({n_img}: events 1, 2, 4 have two, event 5 one)")
+    expect(pg.get_by_test_id("recording-mcq")).to_contain_text("Recording complete", timeout=40000)
+    check(True, "recording status turned to 'complete' by itself (the page looks again until the recorder has finished)")
+    pg.wait_for_function("() => { const v = document.querySelector('[data-testid=recording-mcq] video'); return v && v.readyState >= 2 && v.videoWidth === 640; }", timeout=15000)
+    check(True, "the recording plays inside the results page (640 px wide)")
+    pg.get_by_role("button", name="Jump to this moment in the video").first.click()
+    time.sleep(1)
+    pg.get_by_test_id("evidence-view").scroll_into_view_if_needed()
+    pg.screenshot(path=f"{SHOTS}/results_evidence_desktop_light.png", full_page=True)
+    result_url = pg.url
+
     # ---- the server's view ----
     st = call("GET", f"/api/interview/{iid}", token)[1]
     tl = st["integrity"]["timeline"]
@@ -162,7 +187,20 @@ with sync_playwright() as p:
     check(True, "voice page opens after the MCQ round, camera still on (no new permission step), recording rule shown")
     pg.screenshot(path=f"{SHOTS}/voice_ready.png", full_page=True)
     check(not errors, "no page errors: " + "; ".join(errors))
-    ctx.close(); browser.close()
+    ctx.close()
+
+    # ---- the same results in dark mode and on a phone ----
+    for name, theme, size in [("desktop_dark", "dark", (1280, 900)), ("mobile_dark", "dark", (390, 844)), ("mobile_light", "light", (390, 844))]:
+        c2 = browser.new_context(viewport={"width": size[0], "height": size[1]})
+        c2.add_init_script(f"localStorage.setItem('si_token', '{token}'); localStorage.setItem('si_theme', '{theme}');")
+        p2 = c2.new_page()
+        p2.goto(result_url)
+        expect(p2.get_by_test_id("event-item").first).to_be_visible()
+        p2.wait_for_function("() => [...document.querySelectorAll('[data-testid=event-item] img')].every(i => i.complete && i.naturalWidth > 0)", timeout=15000)
+        check(p2.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"results fit the screen without sideways scrolling ({name})")
+        p2.screenshot(path=f"{SHOTS}/results_evidence_{name}.png", full_page=True)
+        c2.close()
+    browser.close()
 
 print("\nFAILED:" if fails else "\nALL PASSED", fails if fails else "")
 sys.exit(1 if fails else 0)

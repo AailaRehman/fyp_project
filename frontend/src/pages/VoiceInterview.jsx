@@ -9,7 +9,7 @@ import { useSpeechAnswer } from "../hooks/useSpeechAnswer.js";
 import { useInterviewWatch } from "../hooks/useInterviewWatch.js";
 import RecordingBadge from "../components/RecordingBadge.jsx";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
-import ViolationLog from "../components/ViolationLog.jsx";
+import EvidenceView from "../components/EvidenceView.jsx";
 import { ruleText } from "../utils/integrityText.js";
 import { canSpeak, speak, stopSpeaking, supportsVoiceInterview } from "../utils/speech.js";
 
@@ -339,7 +339,6 @@ function Result({ state }) {
         {summary.avgInitialMs !== null && ` On average you started speaking after ${sec(summary.avgInitialMs)} seconds.`}
       </p>
       <p className="mt-3 text-muted" data-testid="gaze-summary">{gazeSummary(r.gaze)}</p>
-      <ViolationLog state={state} />
       <Link to="/candidate" className={primaryBtn + " mt-6 inline-block w-auto px-6 text-center"}>Back to dashboard</Link>
 
       {turns && (
@@ -372,6 +371,7 @@ function Result({ state }) {
           </ol>
         </section>
       )}
+      <EvidenceView state={state} id={state.id} />
     </main>
   );
 }

@@ -1,0 +1,92 @@
+/* Words and rules for the evidence view in the results (Step 9A, part 1E). Pure functions, no browser objects.
+   The view must never let "nothing was noticed" look like "everything was checked": see coverageWarning(). */
+export const LEVELS = {
+  clean: { label: "Clean", tone: "ok", text: "Nothing that needs a closer look was noticed." },
+  needs_review: { label: "Needs review", tone: "warn", text: "A few things were noticed. A person should look at the evidence below." },
+  high_concern: { label: "High concern", tone: "alert", text: "Several or serious things were noticed. A person should look at the evidence below before deciding. This is not a verdict, and the automatic checks can be wrong." },
+};
+export const levelInfo = (level) => LEVELS[level] ?? { label: "Not available", tone: "ok", text: "" };
+
+export const PHASE_NAME = { mcq: "Multiple-choice round", voice: "Voice interview" };
+const PHASE_SHORT = { mcq: "Multiple-choice", voice: "Voice" };
+
+export function formatOffset(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "-";
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** What the face check covered in one round. unknown = the browser never said (not the same as "on"). */
+export function coverageInfo(status) {
+  switch (status) {
+    case "on": return { text: "The face check ran for the whole round.", warn: false };
+    case "partial": return { text: "The face check ran for only part of the round. The rest was not checked.", warn: true };
+    case "unavailable": return { text: "The face check was not available, so where you looked and whether your face was in view was not checked.", warn: true };
+    default: return { text: "The face check did not report anything for this round, so it may not have run.", warn: true };
+  }
+}
+
+/** A warning to show next to the level when some part was not checked, so an empty list is not read as proof. */
+export function coverageWarning(coverage, rounds = ["mcq", "voice"]) {
+  const gaps = rounds.filter((r) => coverage?.[r] && coverage[r].status !== "on");
+  if (gaps.length === 0) return null;
+  return `Not everything was checked (${gaps.map((r) => PHASE_NAME[r].toLowerCase()).join(", ")}), so "nothing noticed" does not mean "nothing happened".`;
+}
+
+/** How complete a recording is. rec comes from GET /recording/:phase. */
+export function recordingInfo(rec) {
+  if (!rec || rec.exists === false) return { label: "No recording was saved.", warn: true, playable: false };
+  if (rec.purged) return { label: "The recording was deleted after the retention period.", warn: false, playable: false };
+  const length = rec.durationMs ? ` (${formatOffset(rec.durationMs)})` : "";
+  if (rec.status === "complete") return { label: `Recording complete${length}.`, warn: false, playable: true };
+  if (rec.status === "incomplete") {
+    const n = rec.gaps?.length ?? 0;
+    return { label: `Recording incomplete${length}: ${n} short part${n === 1 ? "" : "s"} missing.`, warn: true, playable: true };
+  }
+  return { label: "Recording was not finished (the page was closed or the connection was lost). Part of it may be missing.", warn: true, playable: (rec.chunks ?? 0) > 0 };
+}
+
+export const TIMELINE_TEXT = {
+  tab_switch: "You left the interview page (switched tab or minimised).",
+  window_blur: "You switched to another window.",
+  copy: "You tried to copy.",
+  cut: "You tried to cut.",
+  paste: "You tried to paste.",
+  context_menu: "You used right-click (it is turned off).",
+  screen_share_stopped: "Your screen sharing stopped.",
+  looking_away: "You looked away from the screen.",
+  no_face: "Your face was not in view of the camera.",
+  multiple_faces: "More than one face was in view of the camera.",
+};
+
+/** One sentence for an event in the timeline. */
+export const eventTitle = (e) => TIMELINE_TEXT[e.type] ?? "Something was noticed.";
+
+export function eventWhere(e) {
+  const t = e.videoOffsetMs !== null && e.videoOffsetMs !== undefined ? ` · ${formatOffset(e.videoOffsetMs)} in the video` : "";
+  return `${PHASE_SHORT[e.phase] ?? e.phase} · question ${e.questionNumber}${t}`;
+}
+
+export const SEVERITY = {
+  info: { label: "Note", tone: "note" },
+  warning: { label: "Warning", tone: "warning" },
+  serious: { label: "Serious", tone: "serious" },
+};
+
+/** Why an event has no picture. Returns null when it has at least one. */
+export function noPictureText(e) {
+  if (e.evidence?.snapshot || e.evidence?.screen) return null;
+  switch (e.evidenceNote) {
+    case "rate_limited": return "No picture: another picture of this kind was taken a few seconds earlier.";
+    case "cap_reached": return "No picture: the limit of pictures for this interview was reached.";
+    case "purged": return "The pictures were deleted after the retention period.";
+    default: return "No picture was saved for this event.";
+  }
+}
+
+/** Where to jump in the video: a few seconds before the event, so the cause is visible. null = unknown. */
+export function seekSeconds(e, leadSeconds = 3) {
+  return Number.isFinite(e.videoOffsetMs) ? Math.max(0, e.videoOffsetMs / 1000 - leadSeconds) : null;
+}
+
+export const groupByPhase = (timeline) => ({ mcq: timeline.filter((e) => e.phase === "mcq"), voice: timeline.filter((e) => e.phase === "voice") });
