@@ -5,8 +5,8 @@ import { IN_PROGRESS, StateError, beginRound, isBegun, buildInterview, expireOve
 import { ABANDONED, COMPLETED, GAZE_EVENT_TYPES, VOICE_IN_PROGRESS, expireIdle, sanitizeGaze, sanitizePauses, startVoice, submitTurn } from "../services/voice.js";
 import { OPEN_STATUSES, publicState, summary } from "../services/state.js";
 import { countedViolations, recordViolation } from "../services/violations.js";
-import { recordEvent } from "../services/integrity.js";
-import { CLIENT_EVENT_TYPES, CONSENT_VERSION, VIOLATION_TYPES } from "../constants.js";
+import { COVERAGE_STATUSES, recordCoverage, recordEvent } from "../services/integrity.js";
+import { CLIENT_EVENT_TYPES, CONSENT_VERSION, COVERAGE_CHECKS, VIOLATION_TYPES } from "../constants.js";
 
 const MINUTE = 60 * 1000;
 
@@ -100,6 +100,14 @@ const violationSchema = z.object({
   type: z.enum(VIOLATION_TYPES),
   agoMs: z.number().min(0).max(120000).optional(), // for a report that was delayed by a network problem
   videoOffsetMs: z.number().min(0).max(4 * 3600 * 1000).optional(), // position in the recording of this phase
+});
+
+// How much of a phase an automatic check covered (for example the sound check), reported by the browser.
+const coverageSchema = z.object({
+  phase: z.enum(["mcq", "voice"]),
+  check: z.enum(COVERAGE_CHECKS),
+  status: z.enum(COVERAGE_STATUSES),
+  samples: z.number().int().min(0).max(1000000),
 });
 
 // Events that are not Layer 1 violations: gaze events and "screen share stopped". They never count as strikes.
@@ -373,6 +381,21 @@ export function makeInterviewController({
       }
       if (out.recorded && !(await save(doc, res))) return;
       res.json({ recorded: out.recorded, ...eventInfo(out.event) });
+    },
+
+    async reportCoverage(req, res) {
+      const doc = await load(req, res);
+      if (!doc) return;
+      const p = coverageSchema.safeParse(req.body);
+      if (!p.success) return badRequest(res, p);
+      const t = now();
+      try {
+        if (recordCoverage(doc, p.data, t) && !(await save(doc, res))) return;
+      } catch (e) {
+        if (!(e instanceof StateError)) throw e;
+        return res.status(409).json({ error: e.code });
+      }
+      res.json({ ok: true });
     },
 
     async history(req, res) {

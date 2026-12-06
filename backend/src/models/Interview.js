@@ -141,6 +141,11 @@ const interviewSchema = new Schema(
       default: null,
     },
     purgedAt: { type: Date, default: null }, // set when the retention job deleted the files
+    // What each automatic check covered, per phase, as reported by the browser. Missing = it never reported.
+    coverage: {
+      mcq: { audio: { type: new Schema({ status: String, samples: Number, updatedAt: Date }, { _id: false }), default: null } },
+      voice: { audio: { type: new Schema({ status: String, samples: Number, updatedAt: Date }, { _id: false }), default: null } },
+    },
     // What the candidate agreed to before the clock started (text version, time, choices).
     consent: {
       type: new Schema(

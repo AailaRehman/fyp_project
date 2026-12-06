@@ -3,7 +3,7 @@
    in later parts, audio and objects. The browser only says WHAT it saw. The server decides the source,
    the severity, the phase, the question number, the time, and whether evidence (snapshot) may be kept.
    Nothing here rejects a candidate. The level is a hint for the human who reads the report. */
-import { EVENT_TYPES } from "../constants.js";
+import { EVENT_TYPES, PHASE_ONLY } from "../constants.js";
 import { IN_PROGRESS, StateError, isBegun } from "./mcq.js";
 import { VOICE_IN_PROGRESS } from "./voice.js";
 
@@ -27,6 +27,7 @@ export function recordEvent(doc, { type, agoMs = 0, videoOffsetMs = null }, now,
   if (doc.status !== IN_PROGRESS && doc.status !== VOICE_IN_PROGRESS) throw new StateError("not_in_progress");
   const phase = doc.status === IN_PROGRESS ? "mcq" : "voice";
   if (phase === "mcq" && !isBegun(doc)) throw new StateError("not_started"); // nothing is watched on the ready screen
+  if (PHASE_ONLY[type] && PHASE_ONLY[type] !== phase) throw new StateError("wrong_phase");
 
   const events = doc.events;
   const at = new Date(ms(now) - Math.min(Math.max(0, Math.round(agoMs) || 0), MAX_AGO_MS));
@@ -125,10 +126,39 @@ export function gazeCoverage(doc) {
   };
 }
 
+export const COVERAGE_STATUSES = ["on", "partial", "unavailable"];
+export const COVERAGE_FRAME_MS = 100; // the sound check looks about every 100 ms
+
+/** The browser reports how much of a phase one automatic check covered (for now only "audio").
+    Samples are capped by the time that really passed, and an older report never replaces a newer one. */
+export function recordCoverage(doc, { phase, check, status, samples }, now) {
+  if (!["mcq", "voice"].includes(phase)) throw new StateError("unknown_phase");
+  if (!COVERAGE_STATUSES.includes(status)) throw new StateError("unknown_status");
+  const startedAt = phase === "mcq" ? (isBegun(doc) ? (doc.mcq.begunAt ?? doc.mcq.questionStartedAt) : null) : doc.voice?.startedAt;
+  if (!startedAt) throw new StateError("not_started");
+  const elapsedMs = Math.max(0, ms(now) - ms(startedAt));
+  const capped = status === "unavailable" ? 0 : Math.min(Math.max(0, Math.round(samples) || 0), Math.floor(elapsedMs / COVERAGE_FRAME_MS) + 50);
+  doc.coverage ??= {};
+  doc.coverage[phase] ??= {};
+  const old = doc.coverage[phase][check];
+  if (old && old.samples > capped) return false; // a late, older report
+  doc.coverage[phase][check] = { status, samples: capped, updatedAt: now };
+  return true;
+}
+
+/** What the sound check covered per phase. "unknown" = it never reported, which is not the same as "on". */
+export function audioCoverage(doc) {
+  const of = (phase) => {
+    const e = doc.coverage?.[phase]?.audio;
+    return e?.status ? { status: e.status, samples: e.samples || 0 } : { status: "unknown", samples: 0 };
+  };
+  return { mcq: of("mcq"), voice: of("voice") };
+}
+
 /** Everything the candidate (or later the recruiter) needs about integrity, in one object. */
 export function integrityView(doc, thresholds = DEFAULT_THRESHOLDS, { withTimeline = false } = {}) {
   const timeline = buildTimeline(doc);
-  const out = { ...integrityLevel(timeline, thresholds), coverage: gazeCoverage(doc) };
+  const out = { ...integrityLevel(timeline, thresholds), coverage: { ...gazeCoverage(doc), audio: audioCoverage(doc) } };
   if (withTimeline) out.timeline = timeline;
   return out;
 }

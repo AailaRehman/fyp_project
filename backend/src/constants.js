@@ -23,11 +23,18 @@ export const EVENT_TYPES = {
   looking_away: { source: "gaze", severity: "warning" },
   no_face: { source: "gaze", severity: "warning" },
   multiple_faces: { source: "gaze", severity: "serious" },
+  // Part 2 (audio). The sound is analysed in the browser only as loudness and frequency band: no words are understood.
+  speech_detected: { source: "audio", severity: "warning" }, // multiple-choice round: sustained speech
+  speech_mouth_closed: { source: "audio", severity: "warning" }, // voice round: speech while the candidate's own mouth is closed
 };
 export const ALL_EVENT_TYPES = Object.keys(EVENT_TYPES);
+// Some events only make sense in one phase: speaking is expected in the voice interview, and not in the multiple-choice round.
+export const PHASE_ONLY = { speech_detected: "mcq", speech_mouth_closed: "voice" };
 // What the browser may report on POST /:id/events (the Layer 1 types still go to /violations).
-export const CLIENT_EVENT_TYPES = [...GAZE_EVENT_TYPES, "screen_share_stopped"];
+export const CLIENT_EVENT_TYPES = [...GAZE_EVENT_TYPES, "screen_share_stopped", "speech_detected", "speech_mouth_closed"];
+// Checks whose coverage the browser reports (POST /:id/coverage). Part 3 adds "objects" and "environment".
+export const COVERAGE_CHECKS = ["audio"];
 
 // Consent text version. If the wording changes, change this, and old consents show the old version.
-export const CONSENT_VERSION = "2026-12-v1";
+export const CONSENT_VERSION = "2026-12-v2"; // v2: sound analysis added to the automatic checks
 export const CONSENT_CHOICES = ["video", "audio", "snapshots", "screenCapture"];

@@ -42,5 +42,6 @@ export function makeInterviewRouter({
   router.post("/:id/voice/answer", c.answerVoice);
   router.post("/:id/violations", c.reportViolation);
   router.post("/:id/events", c.reportEvent);
+  router.post("/:id/coverage", c.reportCoverage);
   return router;
 }

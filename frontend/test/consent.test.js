@@ -17,7 +17,7 @@ test("the text version must match the server's (a changed wording needs a new ve
 test("the consent says what is recorded, who sees it, how long it is kept and that nothing is rejected automatically", () => {
   const c = consentSections({ mode: "practice", retentionDays: 30, screenOn: false });
   const all = JSON.stringify(c).toLowerCase();
-  for (const word of ["video", "microphone", "camera pictures", "automatic checks", "deleted automatically after 30 days", "nothing is rejected automatically", "stop at any time"]) {
+  for (const word of ["video", "microphone", "camera pictures", "automatic checks", "sound check", "no words are understood", "deleted automatically after 30 days", "nothing is rejected automatically", "stop at any time"]) {
     assert.ok(all.includes(word), word);
   }
   assert.match(c.who, /only you/i);

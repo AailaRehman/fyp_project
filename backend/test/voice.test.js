@@ -1,4 +1,5 @@
 import { test, before, after } from "node:test";
+import { CONSENT_VERSION } from "../src/constants.js";
 import assert from "node:assert/strict";
 
 process.env.JWT_SECRET = "x".repeat(40);
@@ -24,7 +25,7 @@ const call = async (method, path, token, body) => {
 };
 const register = async (name, role) =>
   (await call("POST", "/api/auth/register", null, { name, email: `${name}@example.com`, password: "Passw0rdOK", role })).body.token;
-const CONSENT = { version: "2026-12-v1", accepted: true, choices: { video: true, audio: true, snapshots: true, screenCapture: false } };
+const CONSENT = { version: CONSENT_VERSION, accepted: true, choices: { video: true, audio: true, snapshots: true, screenCapture: false } };
 const startReady = (t, extra = {}) => call("POST", "/api/interview/start", t, { role: "Backend Developer", level: "mid", count: 5, ...extra });
 async function start(...args) {
   const r = await startReady(...args);

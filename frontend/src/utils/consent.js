@@ -1,8 +1,8 @@
 /* The consent the candidate agrees to before the clock starts (Step 9A).
    CONSENT_TEXT_VERSION must equal the server's CONSENT_VERSION. If the wording changes, change BOTH, so a stored
    consent always says which wording was shown. The text lists only what is really recorded or checked in this version:
-   when audio analysis or object detection arrive (9B, 9C) the version is raised and the text extended. */
-export const CONSENT_TEXT_VERSION = "2026-12-v1";
+   when object detection arrives (9C) the version is raised again and the text extended. */
+export const CONSENT_TEXT_VERSION = "2026-12-v2"; // v2: sound analysis added
 
 export const consentMatches = (serverVersion) => serverVersion === CONSENT_TEXT_VERSION;
 
@@ -32,6 +32,7 @@ export function consentSections({ mode = "practice", retentionDays = 30, screenO
         ? "Screen pictures (single screenshots, not a screen recording), taken at the same moments, because you chose to share your screen."
         : "Screen pictures are NOT taken: you have not shared your screen.",
       "Automatic checks in your browser: leaving the page or window, copy, cut, paste and right-click, whether your face is in view, and where you look.",
+      "A sound check in your browser: whether someone is speaking, and, during the voice interview, whether it is you (your mouth moving). Only loudness and pitch range are measured. No words are understood and no voices are identified.",
       "Your answers, how long you took, and the pauses in your speech.",
     ],
     who: mode === "practice" ? "Only you can see this. This is a practice interview, so no recruiter sees it." : "The recruiter who invited you can see this, in your report.",
