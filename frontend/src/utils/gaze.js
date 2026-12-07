@@ -46,13 +46,36 @@ export function eyeDirection(categories) {
   return { h: right - left, v: up - down, blink: Math.min(s("eyeBlinkLeft"), s("eyeBlinkRight")) };
 }
 
+/** How far the jaw is open (0 closed, 1 wide open), or null when the blendshape is missing. */
+export function jawOpen(categories) {
+  const c = Array.isArray(categories) ? categories.find((x) => x.categoryName === "jawOpen") : null;
+  return c && Number.isFinite(c.score) ? c.score : null;
+}
+
+export const MOUTH_CONFIG = Object.freeze({
+  jawClosed: 0.08, // below this the mouth counts as closed (untuned: mumbling can look closed)
+  minSamples: 3, // fewer face checks than this inside the window say nothing
+  leadMs: 500, // a check just before the speech started still describes the same moment
+});
+
+/** Was the candidate's own mouth closed while someone spoke between from and to?
+    "closed" only when EVERY check in the window saw exactly one face with a closed mouth. A single open mouth means the
+    candidate may be the one speaking ("open"). Too few checks, a face missing, or no jaw value: "unknown" (no event). */
+export function mouthVerdict(samples, from, to, cfg = MOUTH_CONFIG) {
+  const inside = samples.filter((s) => s.t >= from - cfg.leadMs && s.t <= to);
+  if (inside.length < cfg.minSamples) return { verdict: "unknown", n: inside.length };
+  if (inside.some((s) => s.faces !== 1 || s.jaw === null || s.jaw === undefined)) return { verdict: "unknown", n: inside.length };
+  return { verdict: inside.every((s) => s.jaw < cfg.jawClosed) ? "closed" : "open", n: inside.length };
+}
+
 /** Reduces one MediaPipe result to the few numbers we need. */
 export function featuresFromResult(res) {
   const faces = res?.faceLandmarks?.length ?? 0;
   if (faces !== 1) return { faces };
   const eyes = eyeDirection(res.faceBlendshapes?.[0]?.categories);
+  const jaw = jawOpen(res.faceBlendshapes?.[0]?.categories);
   const head = headAngles(res.facialTransformationMatrixes?.[0]?.data);
-  return { faces, yaw: head?.yaw ?? null, pitch: head?.pitch ?? null, h: eyes?.h ?? null, v: eyes?.v ?? null, blink: eyes?.blink ?? 0 };
+  return { faces, yaw: head?.yaw ?? null, pitch: head?.pitch ?? null, h: eyes?.h ?? null, v: eyes?.v ?? null, blink: eyes?.blink ?? 0, jaw };
 }
 
 /** One check: no_face | multiple_faces | unknown (cannot tell, for example a blink) | away | on_screen. */
@@ -80,6 +103,17 @@ export class GazeMonitor {
     // Optional. Called ONCE per spell, at the check that makes it an event (not when it ends), with
     // { type, startedAt, at }. This is the moment to take a picture as evidence.
     this.onConfirm = null;
+    this.mouth = []; // recent { t, faces, jaw } for the sound check (does the mouth move while someone speaks?)
+  }
+
+  /** Remember the mouth state of one face check. Also called for the extra quick checks made while someone speaks. */
+  noteMouth(f, t) {
+    this.mouth.push({ t, faces: f?.faces ?? 0, jaw: f?.jaw ?? null });
+    if (this.mouth.length > 60) this.mouth.shift();
+  }
+
+  mouthVerdict(from, to) {
+    return mouthVerdict(this.mouth, from, to);
   }
 
   /** Call when a new question appears. Times are in milliseconds from any steady clock. */
@@ -89,6 +123,7 @@ export class GazeMonitor {
   }
 
   ingest(features, t) {
+    this.noteMouth(features, t);
     const state = classify(features, this.baseline, this.cfg);
     this.q.samples += 1;
     if (features && features.faces > 0) this.q.faceSamples += 1;

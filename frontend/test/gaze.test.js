@@ -236,3 +236,40 @@ test("onConfirm does not change what drain reports", () => {
   }
   assert.deepEqual(withHook.drain(6000), without.drain(6000));
 });
+
+// ---------- mouth state for the sound check (Step 9B) ----------
+import { jawOpen, mouthVerdict, MOUTH_CONFIG } from "../src/utils/gaze.js";
+
+test("jaw opening is read from the blendshapes, and missing means null", () => {
+  assert.equal(jawOpen([{ categoryName: "jawOpen", score: 0.3 }, { categoryName: "x", score: 1 }]), 0.3);
+  assert.equal(jawOpen([{ categoryName: "x", score: 1 }]), null);
+  assert.equal(jawOpen(undefined), null);
+  assert.equal(jawOpen([{ categoryName: "jawOpen", score: NaN }]), null);
+});
+
+const s = (t, jaw, faces = 1) => ({ t, faces, jaw });
+
+test("mouth verdict: closed only when every check in the window saw one face with a closed mouth", () => {
+  const closed = [s(1000, 0.01), s(1500, 0.02), s(2000, 0.0), s(2500, 0.03)];
+  assert.deepEqual(mouthVerdict(closed, 1000, 2600), { verdict: "closed", n: 4 });
+  assert.deepEqual(mouthVerdict([...closed, s(2550, 0.25)], 1000, 2600), { verdict: "open", n: 5 }); // one open mouth: they may be the speaker
+  assert.equal(mouthVerdict(closed.slice(0, 2), 1000, 2600).verdict, "unknown"); // too few checks
+  assert.equal(mouthVerdict([...closed, s(2550, 0.01, 0)], 1000, 2600).verdict, "unknown"); // no face at one check
+  assert.equal(mouthVerdict([...closed, s(2550, 0.01, 2)], 1000, 2600).verdict, "unknown"); // two faces: the gaze check already reports it
+  assert.equal(mouthVerdict([...closed, s(2550, null)], 1000, 2600).verdict, "unknown"); // no jaw value
+  assert.equal(mouthVerdict([s(100, 0.5), s(200, 0.5), s(300, 0.5)], 1000, 2600).verdict, "unknown"); // checks outside the window do not count
+  assert.equal(mouthVerdict([s(600, 0.01), ...closed], 1000, 2600).n, 5); // a check just before the speech started (lead 500 ms) counts
+  assert.equal(MOUTH_CONFIG.jawClosed, 0.08);
+});
+
+test("the monitor keeps recent mouth states from every check, capped", () => {
+  const m = new GazeMonitor();
+  m.startQuestion(0);
+  for (let i = 0; i < 70; i++) m.ingest({ faces: 1, yaw: 0, pitch: 0, h: 0, v: 0, blink: 0, jaw: 0.01 }, 1000 + i * 100);
+  assert.equal(m.mouth.length, 60);
+  assert.equal(m.mouthVerdict(6000, 7000).verdict, "closed");
+  m.noteMouth({ faces: 1, jaw: 0.4 }, 7050); // an extra quick check made while someone speaks
+  assert.equal(m.mouthVerdict(6000, 7100).verdict, "open");
+  assert.equal(featuresFromResult({ faceLandmarks: [[]], faceBlendshapes: [{ categories: [{ categoryName: "jawOpen", score: 0.2 }] }], facialTransformationMatrixes: [{ data: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] }] }).jaw, 0.2);
+  assert.equal(featuresFromResult({ faceLandmarks: [] }).jaw, undefined); // no single face: no features
+});
