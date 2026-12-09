@@ -26,9 +26,20 @@ export function coverageInfo(status) {
   }
 }
 
-/** A warning to show next to the level when some part was not checked, so an empty list is not read as proof. */
+/** What the sound check covered in one round. Only loudness and pitch range are measured, so this says nothing about words. */
+export function audioCoverageInfo(status) {
+  switch (status) {
+    case "on": return { text: "The sound check ran for the whole round.", warn: false };
+    case "partial": return { text: "The sound check ran for only part of the round (for example it waits while a question is read aloud). The rest was not checked.", warn: true };
+    case "unavailable": return { text: "The sound check was not available: no sound reached it (the microphone may have been muted), so speech was not checked.", warn: true };
+    default: return { text: "The sound check did not report anything for this round, so it may not have run.", warn: true };
+  }
+}
+
+/** A warning to show next to the level when some part was not checked, so an empty list is not read as proof.
+    The sound check counts too when the server reports it (older servers do not). */
 export function coverageWarning(coverage, rounds = ["mcq", "voice"]) {
-  const gaps = rounds.filter((r) => coverage?.[r] && coverage[r].status !== "on");
+  const gaps = rounds.filter((r) => (coverage?.[r] && coverage[r].status !== "on") || (coverage?.audio && coverage.audio[r]?.status !== "on"));
   if (gaps.length === 0) return null;
   return `Not everything was checked (${gaps.map((r) => PHASE_NAME[r].toLowerCase()).join(", ")}), so "nothing noticed" does not mean "nothing happened".`;
 }
@@ -57,6 +68,8 @@ export const TIMELINE_TEXT = {
   looking_away: "You looked away from the screen.",
   no_face: "Your face was not in view of the camera.",
   multiple_faces: "More than one face was in view of the camera.",
+  speech_detected: "Speech was heard during the multiple-choice round, where speaking is not allowed.",
+  speech_mouth_closed: "Speech was heard while your own mouth was closed. Someone else may have been speaking, or the check may be wrong.",
 };
 
 /** One sentence for an event in the timeline. */

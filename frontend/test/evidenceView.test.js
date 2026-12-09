@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coverageInfo, coverageWarning, eventTitle, eventWhere, formatOffset, groupByPhase, levelInfo, noPictureText, recordingInfo, seekSeconds } from "../src/utils/evidenceView.js";
+import { audioCoverageInfo, coverageInfo, coverageWarning, eventTitle, eventWhere, formatOffset, groupByPhase, levelInfo, noPictureText, recordingInfo, seekSeconds } from "../src/utils/evidenceView.js";
 
 test("the three levels have a label, and the high one says it is not a verdict", () => {
   assert.equal(levelInfo("clean").label, "Clean");
@@ -52,7 +52,7 @@ test("recording status: complete, incomplete, unfinished, missing, deleted", () 
 });
 
 test("every known event type has a sentence, and unknown ones still read sensibly", () => {
-  for (const type of ["tab_switch", "window_blur", "copy", "cut", "paste", "context_menu", "screen_share_stopped", "looking_away", "no_face", "multiple_faces"]) {
+  for (const type of ["tab_switch", "window_blur", "copy", "cut", "paste", "context_menu", "screen_share_stopped", "looking_away", "no_face", "multiple_faces", "speech_detected", "speech_mouth_closed"]) {
     assert.match(eventTitle({ type }), /\.$/, type);
     assert.doesNotMatch(eventTitle({ type }), /You was|undefined/, type);
   }
@@ -93,4 +93,20 @@ test("events are grouped by phase and keep their order", () => {
   assert.deepEqual(g.mcq.map((e) => e.type), ["a", "c"]);
   assert.deepEqual(g.voice.map((e) => e.type), ["b"]);
   assert.deepEqual(groupByPhase([]), { mcq: [], voice: [] });
+});
+
+test("sound check coverage: only 'on' is fully checked, and a missing report is not 'on'", () => {
+  assert.equal(audioCoverageInfo("on").warn, false);
+  for (const s of ["partial", "unavailable", "unknown", undefined]) assert.equal(audioCoverageInfo(s).warn, true, String(s));
+  assert.match(audioCoverageInfo("unavailable").text, /microphone may have been muted/);
+  assert.match(audioCoverageInfo("partial").text, /read aloud/);
+});
+
+test("the warning also counts the sound check, when the server reports it", () => {
+  const faceOk = { mcq: { status: "on" }, voice: { status: "on" } };
+  assert.equal(coverageWarning({ ...faceOk, audio: { mcq: { status: "on" }, voice: { status: "on" } } }), null);
+  assert.match(coverageWarning({ ...faceOk, audio: { mcq: { status: "on" }, voice: { status: "unavailable" } } }), /voice interview/); // face check fine, sound check missing
+  assert.match(coverageWarning({ ...faceOk, audio: { mcq: { status: "unknown" }, voice: { status: "on" } } }), /multiple-choice round/);
+  assert.equal(coverageWarning(faceOk), null); // an older server without audio coverage: not treated as a gap
+  assert.equal(coverageWarning({ ...faceOk, audio: { mcq: { status: "on" }, voice: { status: "unknown" } } }, ["mcq"]), null); // round that did not happen
 });

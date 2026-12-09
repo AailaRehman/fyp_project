@@ -71,6 +71,7 @@ export default function VoiceInterview() {
     try {
       if (state.status === "mcq_passed") applyState(await api(`/api/interview/${id}/voice/start`, { method: "POST" }));
       gaze.calibrate();
+      audio.calibrate();
       setGate(false);
     } catch (e) {
       if (e.body?.state) applyState(e.body.state);
@@ -86,7 +87,10 @@ export default function VoiceInterview() {
     gaze.startQuestion();
     (async () => {
       setPhase("presenting");
-      if (readAloud) await speak(state.turn.question);
+      if (readAloud) {
+        audio.speaking(true); // the microphone would hear the page's own voice: the sound check waits
+        try { await speak(state.turn.question); } finally { audio.speaking(false); }
+      }
       if (cancelled) return;
       setPhase(sp.begin() ? "listening" : "idle");
     })();
@@ -137,7 +141,7 @@ export default function VoiceInterview() {
 
   // Recording, face check and rule-break watch: only while the interview is running (not on the ready screen, where
   // permission prompts appear). Every event gets a camera picture, and a screenshot if the screen is shared.
-  const { gaze, integrity, recorder } = useInterviewWatch({
+  const { gaze, integrity, recorder, audio } = useInterviewWatch({
     id,
     phase: "voice",
     active: !gate && !!state?.turn,

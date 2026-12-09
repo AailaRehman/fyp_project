@@ -25,7 +25,7 @@ function Step({ n, title, done, children }) {
 
 /* The ready screen before the multiple-choice round: consent and rules, camera and microphone, optional screen
    share, reference photo, then Start. The server starts the clock only when Start is pressed. */
-export default function ReadyScreen({ state, media, gaze, onStarted }) {
+export default function ReadyScreen({ state, media, gaze, audio, onStarted }) {
   const { camera, screen } = media;
   const [ticked, setTicked] = useState(false);
   const [photo, setPhoto] = useState({ status: state.referencePhoto ? "done" : "idle", url: null });
@@ -80,6 +80,7 @@ export default function ReadyScreen({ state, media, gaze, onStarted }) {
     setStarting(true);
     setError("");
     gaze.calibrate(); // "this is how I sit when I look at the screen"
+    audio?.calibrate(); // and how quiet the room is
     try {
       onStarted(await api(`/api/interview/${state.id}/mcq/begin`, { method: "POST", body: { consent: consentBody({ screenCapture: screenOn }) } }));
     } catch (e) {
@@ -120,6 +121,18 @@ export default function ReadyScreen({ state, media, gaze, onStarted }) {
               </button>
             ) : (
               <p className="text-muted">Camera and microphone are on. Sit so your face is clearly in view.</p>
+            )}
+            {cameraOn && audio && (
+              <div data-testid="mic-meter">
+                <div role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(audio.level * 100)} className="h-2 w-full max-w-xs overflow-hidden rounded-full border border-line">
+                  <div className="h-full bg-brand transition-[width] duration-100" style={{ width: `${Math.round(audio.level * 100)}%` }} />
+                </div>
+                {audio.muted || audio.status === "unavailable" ? (
+                  <p role="alert" className="mt-1 text-signal" data-testid="mic-muted">No sound is reaching the microphone. Check that it is not muted, or the sound check will not work.</p>
+                ) : (
+                  <p className="mt-1 text-xs text-muted">Say something to see the bar move. Stay quiet during the multiple-choice round.</p>
+                )}
+              </div>
             )}
             {camera.status === "denied" && <p role="alert" className="text-danger">Camera or microphone access was blocked. Click the lock icon in the address bar, allow both, then try again.</p>}
             {camera.status === "error" && <p role="alert" className="text-danger">No camera or microphone could be opened. Check that they are connected and not used by another app.</p>}

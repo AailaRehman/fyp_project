@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, fileUrl } from "../utils/api.js";
 import { useFileToken } from "../hooks/useFileToken.js";
 import {
-  PHASE_NAME, SEVERITY, coverageInfo, coverageWarning, eventTitle, eventWhere, levelInfo, noPictureText, recordingInfo, seekSeconds,
+  PHASE_NAME, SEVERITY, audioCoverageInfo, coverageInfo, coverageWarning, eventTitle, eventWhere, levelInfo, noPictureText, recordingInfo, seekSeconds,
 } from "../utils/evidenceView.js";
 
 const TONE = { ok: "text-ink", warn: "text-signal", alert: "text-danger" };
@@ -22,7 +22,10 @@ function Picture({ src, label }) {
 /* What was recorded and noticed during the interview: the integrity level, how much was actually checked, the
    recordings, and every event with its pictures. This is the same evidence a recruiter will see in Step 12. */
 export default function EvidenceView({ state, id }) {
-  const integrity = state.integrity;
+  const [fresh, setFresh] = useState(null);
+  const [gaveUp, setGaveUp] = useState(false);
+  const [recWait, setRecWait] = useState(true); // the first video chunk may still be on its way
+  const integrity = fresh ?? state.integrity;
   const token = useFileToken(id);
   const [recs, setRecs] = useState({});
   const [videoFailed, setVideoFailed] = useState({});
@@ -39,13 +42,32 @@ export default function EvidenceView({ state, id }) {
     return () => { cancelled = true; };
   }, [id, rounds.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The browser sends its last sound-check report just AFTER the round ends, so the data that came with the results may
+  // not have it yet. Ask again a few times until every round has reported (or give up after about 10 seconds).
+  const audioPending = rounds.some((r) => integrity?.coverage?.audio && integrity.coverage.audio[r]?.status === "unknown");
+  useEffect(() => {
+    if (!audioPending) return undefined;
+    let tries = 0;
+    let cancelled = false;
+    const timer = setInterval(() => {
+      if (++tries > 4) {
+        clearInterval(timer);
+        setGaveUp(true); // from now on a missing report is shown as missing
+        return;
+      }
+      api(`/api/interview/${id}`).then((s) => !cancelled && s.integrity && setFresh(s.integrity)).catch(() => {});
+    }, 2500);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [audioPending, id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The recorder is still sending its last chunks when the results appear: look again until it has finished.
-  const stillRecording = rounds.some((p) => recs[p]?.status === "recording");
+  const stillRecording = rounds.some((p) => recs[p]?.status === "recording" || (recWait && recs[p]?.exists === false));
   useEffect(() => {
     if (!stillRecording) return undefined;
     let tries = 0;
     const timer = setInterval(() => {
-      if (++tries > 15) return clearInterval(timer);
+      if (++tries > 3) setRecWait(false); // a recording that is still missing after about 9 seconds is shown as missing
+      if (tries > 15) return clearInterval(timer);
       for (const phase of rounds) api(`/api/interview/${id}/recording/${phase}`).then((r) => setRecs((x) => ({ ...x, [phase]: r }))).catch(() => {});
     }, 3000);
     return () => clearInterval(timer);
@@ -53,7 +75,8 @@ export default function EvidenceView({ state, id }) {
 
   if (!integrity) return null;
   const level = levelInfo(integrity.level);
-  const warning = coverageWarning(integrity.coverage, rounds);
+  const waitingForSound = audioPending && !gaveUp; // do not warn about a report that is probably still on its way
+  const warning = coverageWarning(waitingForSound ? { ...integrity.coverage, audio: undefined } : integrity.coverage, rounds);
   const timeline = integrity.timeline ?? [];
   const img = (seq, kind) => (token && seq ? fileUrl(`/api/interview/${id}/events/${seq}/evidence/${kind}`, token) : null);
 
@@ -79,9 +102,12 @@ export default function EvidenceView({ state, id }) {
         <ul className="mt-3 space-y-1 text-sm">
           {rounds.map((r) => {
             const c = coverageInfo(integrity.coverage?.[r]?.status);
+            const a = waitingForSound && integrity.coverage?.audio?.[r]?.status === "unknown" ? { text: "Waiting for the sound check report...", warn: false } : audioCoverageInfo(integrity.coverage?.audio?.[r]?.status);
             return (
-              <li key={r} className={c.warn ? "text-signal" : "text-muted"}>
-                <strong className="font-medium">{PHASE_NAME[r]}:</strong> {c.text}
+              <li key={r} className="space-y-0.5">
+                <strong className="font-medium">{PHASE_NAME[r]}:</strong>
+                <span className={`block ${c.warn ? "text-signal" : "text-muted"}`}>{c.text}</span>
+                {integrity.coverage?.audio && <span className={`block ${a.warn ? "text-signal" : "text-muted"}`}>{a.text}</span>}
               </li>
             );
           })}
@@ -92,7 +118,7 @@ export default function EvidenceView({ state, id }) {
       <h3 className="mt-8 font-display text-lg font-semibold">Recordings</h3>
       <div className="mt-3 space-y-5">
         {rounds.map((phase) => {
-          const info = recordingInfo(recs[phase]);
+          const info = recWait && recs[phase]?.exists === false ? { label: "Checking for the recording...", warn: false, playable: false } : recordingInfo(recs[phase]);
           return (
             <div key={phase} data-testid={`recording-${phase}`}>
               <p className={`text-sm ${info.warn ? "text-signal" : "text-muted"}`}><strong className="font-medium">{PHASE_NAME[phase]}:</strong> {info.label}</p>

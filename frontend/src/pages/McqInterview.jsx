@@ -50,7 +50,7 @@ export default function McqInterview() {
 
   // Recording, face check and rule-break watch, only while a question is on screen. The server counts and records;
   // every event gets a camera picture (and a screenshot if the screen is shared) taken at that moment.
-  const { gaze, integrity, recorder } = useInterviewWatch({
+  const { gaze, integrity, recorder, audio } = useInterviewWatch({
     id,
     phase: "mcq",
     active: !!state?.current,
@@ -150,7 +150,7 @@ export default function McqInterview() {
   }
 
   // Ready screen first: consent, camera, reference photo. The server starts the clock when Start is pressed.
-  if (state.ready) return <ReadyScreen state={state} media={media} gaze={gaze} onStarted={apply} />;
+  if (state.ready) return <ReadyScreen state={state} media={media} gaze={gaze} audio={audio} onStarted={apply} />;
 
   if (state.result) return <Result state={state} />;
 

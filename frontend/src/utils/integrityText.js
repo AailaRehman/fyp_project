@@ -11,6 +11,8 @@ export const WHAT = {
   looking_away: "You looked away from the screen.",
   no_face: "Your face was not in view of the camera.",
   multiple_faces: "More than one face was in view of the camera.",
+  speech_detected: "Speech was heard. Speaking is not allowed during the multiple-choice round.",
+  speech_mouth_closed: "Speech was heard while your own mouth was closed.",
 };
 
 export const LABEL = {
@@ -24,6 +26,8 @@ export const LABEL = {
   looking_away: "looked away from the screen",
   no_face: "was out of view of the camera",
   multiple_faces: "had more than one face in view",
+  speech_detected: "was heard speaking during the multiple-choice round",
+  speech_mouth_closed: "was heard speaking while their mouth was closed",
 };
 
 /** limit 0 = evidence mode: recorded, shown in the results, nothing ends the interview. */

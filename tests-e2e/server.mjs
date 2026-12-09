@@ -8,12 +8,21 @@ const { createApp } = await import("../backend/src/app.js");
 const { makeFakeUser, makeFakeInterview, makeFakeRecording, makeFakeAi } = await import("../backend/testing/fakes.js");
 const { createStorage } = await import("../backend/src/services/storage/index.js");
 
-const app = createApp({
+import express from "../backend/node_modules/express/index.js";
+const interviews = makeFakeInterview();
+const inner = createApp({
   userModel: makeFakeUser(),
-  interviewModel: makeFakeInterview(),
+  interviewModel: interviews,
   recordingModel: makeFakeRecording(),
   aiClient: makeFakeAi(),
   storage: createStorage({ driver: "local", dir: process.env.E2E_UPLOADS || "/tmp/e2e-uploads" }),
   startLimit: 1000,
 });
+// Test-only: read a raw interview row (events, coverage) before it is finished. It exists only in this harness, never in the real server.
+const app = express();
+app.get("/__debug/interview/:id", (req, res) => {
+  const row = interviews.rows.find((r) => String(r._id) === req.params.id);
+  res.status(row ? 200 : 404).json(row ?? {});
+});
+app.use(inner);
 app.listen(Number(process.env.E2E_PORT || 5000), () => console.log("e2e backend ready"));

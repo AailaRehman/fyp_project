@@ -10,6 +10,8 @@ export function useGazeTracker(stream, { onEvent } = {}) {
   const statusRef = useRef("idle");
   const reasonRef = useRef("");
   const monitor = useRef(new GazeMonitor()).current;
+  const mouthCheck = useRef(null); // an extra, quick look at the mouth (set once the camera is ready)
+  const fastTimer = useRef(null);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
   // Told once per spell, at the check that makes it an event, with how long ago the spell began. This is when the
@@ -49,7 +51,7 @@ export function useGazeTracker(stream, { onEvent } = {}) {
         monitor.startQuestion(performance.now());
         update("on");
 
-        const check = () => {
+        let check = () => {
           try {
             if (video.readyState < 2 || video.videoWidth === 0) return; // no picture yet
             const t = performance.now();
@@ -63,6 +65,23 @@ export function useGazeTracker(stream, { onEvent } = {}) {
             }
           }
         };
+        let lastDetect = 0;
+        const baseCheck = check;
+        // Every look at the camera picture must have a later timestamp than the one before.
+        mouthCheck.current = () => {
+          try {
+            const t = performance.now();
+            if (video.readyState < 2 || video.videoWidth === 0 || t - lastDetect < 100) return;
+            lastDetect = t;
+            monitor.noteMouth(featuresFromResult(landmarker.detectForVideo(video, t)), t);
+          } catch {
+            /* a missed mouth look just means "unknown" for that moment */
+          }
+        };
+        check = () => {
+          lastDetect = performance.now();
+          baseCheck();
+        };
         setTimeout(check, 800); // first look early, so the ready screen can learn how the candidate sits
         timer = setInterval(check, SAMPLE_MS);
       } catch (e) {
@@ -73,6 +92,9 @@ export function useGazeTracker(stream, { onEvent } = {}) {
     return () => {
       stopped = true;
       clearInterval(timer);
+      clearInterval(fastTimer.current);
+      fastTimer.current = null;
+      mouthCheck.current = null;
       if (video) {
         video.srcObject = null;
         video.remove();
@@ -94,5 +116,17 @@ export function useGazeTracker(stream, { onEvent } = {}) {
     return { status: "on", samples: r.samples, faceSamples: r.faceSamples, events: r.events };
   }, [monitor]);
 
-  return { status, startQuestion, calibrate, drain };
+  /** Was the candidate's own mouth closed between two moments (performance.now() times)? { verdict: closed | open | unknown } */
+  const mouthVerdict = useCallback((from, to) => monitor.mouthVerdict(from, to), [monitor]);
+  /** While someone speaks, look at the mouth about twice a second instead of every 2 seconds. These looks never feed the
+      looking-away rules, so the face check does not become more sensitive. */
+  const fastMouth = useCallback((on) => {
+    if (on && !fastTimer.current) fastTimer.current = setInterval(() => mouthCheck.current?.(), 500);
+    if (!on) {
+      clearInterval(fastTimer.current);
+      fastTimer.current = null;
+    }
+  }, []);
+
+  return { status, startQuestion, calibrate, drain, mouthVerdict, fastMouth };
 }
