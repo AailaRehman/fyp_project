@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, fileUrl } from "../utils/api.js";
 import { useFileToken } from "../hooks/useFileToken.js";
 import {
-  PHASE_NAME, SEVERITY, audioCoverageInfo, coverageInfo, coverageWarning, eventTitle, eventWhere, levelInfo, noPictureText, recordingInfo, seekSeconds,
+  PHASE_NAME, SEVERITY, audioCoverageInfo, checkCoverageInfo, coverageInfo, coverageWarning, eventTitle, eventWhere, hintText, levelInfo, noPictureText, recordingInfo, seekSeconds,
 } from "../utils/evidenceView.js";
 
 const TONE = { ok: "text-ink", warn: "text-signal", alert: "text-danger" };
@@ -44,9 +44,9 @@ export default function EvidenceView({ state, id }) {
 
   // The browser sends its last sound-check report just AFTER the round ends, so the data that came with the results may
   // not have it yet. Ask again a few times until every round has reported (or give up after about 10 seconds).
-  const audioPending = rounds.some((r) => integrity?.coverage?.audio && integrity.coverage.audio[r]?.status === "unknown");
+  const reportPending = rounds.some((r) => ["audio", "objects", "camera"].some((c) => integrity?.coverage?.[c] && integrity.coverage[c][r]?.status === "unknown"));
   useEffect(() => {
-    if (!audioPending) return undefined;
+    if (!reportPending) return undefined;
     let tries = 0;
     let cancelled = false;
     const timer = setInterval(() => {
@@ -58,7 +58,7 @@ export default function EvidenceView({ state, id }) {
       api(`/api/interview/${id}`).then((s) => !cancelled && s.integrity && setFresh(s.integrity)).catch(() => {});
     }, 2500);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [audioPending, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reportPending, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The recorder is still sending its last chunks when the results appear: look again until it has finished.
   const stillRecording = rounds.some((p) => recs[p]?.status === "recording" || (recWait && recs[p]?.exists === false));
@@ -75,8 +75,8 @@ export default function EvidenceView({ state, id }) {
 
   if (!integrity) return null;
   const level = levelInfo(integrity.level);
-  const waitingForSound = audioPending && !gaveUp; // do not warn about a report that is probably still on its way
-  const warning = coverageWarning(waitingForSound ? { ...integrity.coverage, audio: undefined } : integrity.coverage, rounds);
+  const waiting = reportPending && !gaveUp; // do not warn about a report that is probably still on its way
+  const warning = coverageWarning(waiting ? { ...integrity.coverage, audio: undefined, objects: undefined, camera: undefined } : integrity.coverage, rounds);
   const timeline = integrity.timeline ?? [];
   const img = (seq, kind) => (token && seq ? fileUrl(`/api/interview/${id}/events/${seq}/evidence/${kind}`, token) : null);
 
@@ -102,17 +102,29 @@ export default function EvidenceView({ state, id }) {
         <ul className="mt-3 space-y-1 text-sm">
           {rounds.map((r) => {
             const c = coverageInfo(integrity.coverage?.[r]?.status);
-            const a = waitingForSound && integrity.coverage?.audio?.[r]?.status === "unknown" ? { text: "Waiting for the sound check report...", warn: false } : audioCoverageInfo(integrity.coverage?.audio?.[r]?.status);
+            const waitingLine = { text: "Waiting for the check's report...", warn: false };
+            const line = (check, make) => (waiting && integrity.coverage?.[check]?.[r]?.status === "unknown" ? waitingLine : make());
+            const a = line("audio", () => audioCoverageInfo(integrity.coverage?.audio?.[r]?.status));
+            const o = line("objects", () => checkCoverageInfo("objects", integrity.coverage?.objects?.[r]));
+            const k = line("camera", () => checkCoverageInfo("camera", integrity.coverage?.camera?.[r]));
             return (
               <li key={r} className="space-y-0.5">
                 <strong className="font-medium">{PHASE_NAME[r]}:</strong>
                 <span className={`block ${c.warn ? "text-signal" : "text-muted"}`}>{c.text}</span>
                 {integrity.coverage?.audio && <span className={`block ${a.warn ? "text-signal" : "text-muted"}`}>{a.text}</span>}
+                {integrity.coverage?.objects && <span className={`block ${o.warn ? "text-signal" : "text-muted"}`}>{o.text}</span>}
+                {integrity.coverage?.camera && <span className={`block ${k.warn ? "text-signal" : "text-muted"}`}>{k.text}</span>}
               </li>
             );
           })}
         </ul>
         {warning && <p role="note" className="mt-3 text-sm text-signal" data-testid="coverage-warning">{warning}</p>}
+        {integrity.hints?.length > 0 && (
+          <div className="mt-3 text-sm" data-testid="hints">
+            <p className="font-medium">Patterns worth a look <span className="font-normal text-muted">(not events, no weight in the level)</span></p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted">{integrity.hints.map((h, i) => <li key={i}>{hintText(h)}</li>)}</ul>
+          </div>
+        )}
       </div>
 
       <h3 className="mt-8 font-display text-lg font-semibold">Recordings</h3>

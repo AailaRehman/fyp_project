@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "../utils/api.js";
 import { useAudioMonitor } from "./useAudioMonitor.js";
+import { useCameraHealth } from "./useCameraHealth.js";
+import { useEnvironment } from "./useEnvironment.js";
+import { useObjectWatch } from "./useObjectWatch.js";
+import { coverageOf } from "../utils/checkCoverage.js";
+import { CAMERA_CONFIG } from "../utils/cameraHealth.js";
+import { OBJECT_CONFIG } from "../utils/objects.js";
 import { useGazeTracker } from "./useGazeTracker.js";
 import { useIntegrity } from "./useIntegrity.js";
 import { useRecorder } from "./useRecorder.js";
@@ -37,16 +43,30 @@ export function useInterviewWatch({ id, phase, active, limit, serverCount, onAut
     fastMouth: (on) => gaze.fastMouth(on),
   });
 
-  // Tell the server how much of this round the sound check really covered (every 20 s, and when the round ends), so
-  // "no speech noticed" can be told apart from "the microphone was not being listened to".
-  const audioRef = useRef(audio);
-  audioRef.current = audio;
+  // Object check (phone, laptop, book, second person), camera health (covered, frozen) and setup checks (virtual camera,
+  // second screen, fullscreen). All report through the same path, so every event gets a camera picture.
+  const onCheckEvent = (type, opts) => reportRef.current?.(type, opts);
+  const objects = useObjectWatch(media.camera.stream, { onEvent: onCheckEvent });
+  const health = useCameraHealth(media.camera.stream, { onEvent: onCheckEvent });
+  const env = useEnvironment(media.camera.stream, { active, onEvent: onCheckEvent });
+
+  // Tell the server how much of this round each check really covered (every 20 s, and when the round ends), so "nothing
+  // noticed" can be told apart from "it was not being looked at".
+  const checks = useRef({});
+  checks.current = { audio, objects, health };
   useEffect(() => {
     if (!active || !id) return undefined;
-    const since = audioRef.current.snapshot();
+    const c0 = checks.current;
+    const since = { audio: c0.audio.snapshot(), objects: c0.objects.snapshot(), camera: c0.health.snapshot(), t: performance.now() };
+    const post = (check, c) =>
+      api(`/api/interview/${id}/coverage`, { method: "POST", body: { phase, check, status: c.status, samples: c.samples, ...(c.expected !== undefined && { expected: c.expected }) } }).catch(() => {});
     const send = () => {
-      const c = audioRef.current.coverage(since);
-      api(`/api/interview/${id}/coverage`, { method: "POST", body: { phase, check: "audio", status: c.status, samples: c.samples } }).catch(() => {});
+      const now = checks.current;
+      const elapsed = performance.now() - since.t;
+      post("audio", now.audio.coverage(since.audio));
+      const looks = (watch, ms, base) => (watch.status === "unavailable" ? { status: "unavailable", samples: 0 } : coverageOf(watch.looksSince(base), Math.floor(elapsed / ms)));
+      post("objects", looks(now.objects, OBJECT_CONFIG.checkMs, since.objects));
+      post("camera", looks(now.health, CAMERA_CONFIG.checkMs, since.camera));
     };
     const timer = setInterval(send, 20000);
     return () => {
@@ -62,5 +82,5 @@ export function useInterviewWatch({ id, phase, active, limit, serverCount, onAut
     return onScreenStopped(() => reportEvent("screen_share_stopped"));
   }, [active, onScreenStopped, reportEvent]);
 
-  return { gaze, integrity, recorder, audio };
+  return { gaze, integrity, recorder, audio, objects, health, env };
 }

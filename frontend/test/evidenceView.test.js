@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { audioCoverageInfo, coverageInfo, coverageWarning, eventTitle, eventWhere, formatOffset, groupByPhase, levelInfo, noPictureText, recordingInfo, seekSeconds } from "../src/utils/evidenceView.js";
+import { checkCoverageInfo, hintText, audioCoverageInfo, coverageInfo, coverageWarning, eventTitle, eventWhere, formatOffset, groupByPhase, levelInfo, noPictureText, recordingInfo, seekSeconds } from "../src/utils/evidenceView.js";
 
 test("the three levels have a label, and the high one says it is not a verdict", () => {
   assert.equal(levelInfo("clean").label, "Clean");
@@ -52,7 +52,7 @@ test("recording status: complete, incomplete, unfinished, missing, deleted", () 
 });
 
 test("every known event type has a sentence, and unknown ones still read sensibly", () => {
-  for (const type of ["tab_switch", "window_blur", "copy", "cut", "paste", "context_menu", "screen_share_stopped", "looking_away", "no_face", "multiple_faces", "speech_detected", "speech_mouth_closed"]) {
+  for (const type of ["tab_switch", "window_blur", "copy", "cut", "paste", "context_menu", "screen_share_stopped", "looking_away", "no_face", "multiple_faces", "speech_detected", "speech_mouth_closed", "phone_visible", "second_person_visible", "laptop_visible", "book_visible", "camera_covered", "camera_frozen", "fullscreen_exit", "second_monitor", "virtual_camera"]) {
     assert.match(eventTitle({ type }), /\.$/, type);
     assert.doesNotMatch(eventTitle({ type }), /You was|undefined/, type);
   }
@@ -109,4 +109,36 @@ test("the warning also counts the sound check, when the server reports it", () =
   assert.match(coverageWarning({ ...faceOk, audio: { mcq: { status: "unknown" }, voice: { status: "on" } } }), /multiple-choice round/);
   assert.equal(coverageWarning(faceOk), null); // an older server without audio coverage: not treated as a gap
   assert.equal(coverageWarning({ ...faceOk, audio: { mcq: { status: "on" }, voice: { status: "unknown" } } }, ["mcq"]), null); // round that did not happen
+});
+
+test("the camera name is shown for virtual camera software, and nothing else gets a detail", () => {
+  assert.equal(eventTitle({ type: "virtual_camera", detail: "OBS Virtual Camera" }), 'The camera looks like virtual camera software (named "OBS Virtual Camera").');
+  assert.equal(eventTitle({ type: "virtual_camera", detail: null }), "The camera looks like virtual camera software.");
+  assert.equal(eventTitle({ type: "phone_visible", detail: "ignored" }), "A phone was in view of the camera.");
+});
+
+test("object and camera check coverage show the share of looks and warn when incomplete", () => {
+  const on = checkCoverageInfo("objects", { status: "on", samples: 47, expected: 50 });
+  assert.deepEqual([on.warn, /94% of the looks/.test(on.text), /object check/.test(on.text)], [false, true, true]);
+  assert.equal(checkCoverageInfo("camera", { status: "partial", samples: 10, expected: 50 }).warn, true);
+  assert.match(checkCoverageInfo("camera", { status: "partial", samples: 10, expected: 50 }).text, /20% of the looks/);
+  assert.match(checkCoverageInfo("objects", { status: "unavailable", samples: 0 }).text, /not available, so it was not checked/);
+  assert.match(checkCoverageInfo("objects", undefined).text, /may not have run/);
+  assert.doesNotMatch(checkCoverageInfo("objects", { status: "on", samples: 3 }).text, /%/); // no expected number: no percentage invented
+  assert.equal(checkCoverageInfo("objects", { status: "on", samples: 60, expected: 50 }).text.includes("100%"), true); // never above 100
+});
+
+test("the warning counts the object and camera checks when the server reports them", () => {
+  const base = { mcq: { status: "on" }, voice: { status: "on" }, audio: { mcq: { status: "on" }, voice: { status: "on" } } };
+  const ok = { ...base, objects: { mcq: { status: "on" }, voice: { status: "on" } }, camera: { mcq: { status: "on" }, voice: { status: "on" } } };
+  assert.equal(coverageWarning(ok), null);
+  assert.match(coverageWarning({ ...ok, objects: { mcq: { status: "unavailable" }, voice: { status: "on" } } }), /multiple-choice round/);
+  assert.match(coverageWarning({ ...ok, camera: { mcq: { status: "on" }, voice: { status: "partial" } } }), /voice interview/);
+  assert.equal(coverageWarning(base), null); // an older server without these checks: not a gap
+});
+
+test("hints read as plain sentences", () => {
+  assert.equal(hintText({ code: "fast_correct_answers", count: 4, seconds: 2.5 }), "4 answers were correct and were given within 2.5 seconds of the question appearing.");
+  assert.equal(hintText({ code: "repeated_event", type: "looking_away", count: 5 }), "Looked away from the screen: 5 times.");
+  assert.equal(hintText({ code: "unknown_code" }), "");
 });

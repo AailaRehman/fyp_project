@@ -1,5 +1,7 @@
 /* Words and rules for the evidence view in the results (Step 9A, part 1E). Pure functions, no browser objects.
    The view must never let "nothing was noticed" look like "everything was checked": see coverageWarning(). */
+import { LABEL } from "./integrityText.js";
+
 export const LEVELS = {
   clean: { label: "Clean", tone: "ok", text: "Nothing that needs a closer look was noticed." },
   needs_review: { label: "Needs review", tone: "warn", text: "A few things were noticed. A person should look at the evidence below." },
@@ -39,7 +41,9 @@ export function audioCoverageInfo(status) {
 /** A warning to show next to the level when some part was not checked, so an empty list is not read as proof.
     The sound check counts too when the server reports it (older servers do not). */
 export function coverageWarning(coverage, rounds = ["mcq", "voice"]) {
-  const gaps = rounds.filter((r) => (coverage?.[r] && coverage[r].status !== "on") || (coverage?.audio && coverage.audio[r]?.status !== "on"));
+  const gaps = rounds.filter(
+    (r) => (coverage?.[r] && coverage[r].status !== "on") || ["audio", "objects", "camera"].some((check) => coverage?.[check] && coverage[check][r]?.status !== "on")
+  );
   if (gaps.length === 0) return null;
   return `Not everything was checked (${gaps.map((r) => PHASE_NAME[r].toLowerCase()).join(", ")}), so "nothing noticed" does not mean "nothing happened".`;
 }
@@ -70,10 +74,44 @@ export const TIMELINE_TEXT = {
   multiple_faces: "More than one face was in view of the camera.",
   speech_detected: "Speech was heard during the multiple-choice round, where speaking is not allowed.",
   speech_mouth_closed: "Speech was heard while your own mouth was closed. Someone else may have been speaking, or the check may be wrong.",
+  phone_visible: "A phone was in view of the camera.",
+  second_person_visible: "A second person was in view of the camera.",
+  laptop_visible: "A laptop was in view of the camera.",
+  book_visible: "A book was in view of the camera.",
+  camera_covered: "The camera picture was dark or blocked, as if the lens was covered.",
+  camera_frozen: "The camera picture stopped changing.",
+  fullscreen_exit: "You left fullscreen.",
+  second_monitor: "A second screen was connected.",
+  virtual_camera: "The camera looks like virtual camera software.",
 };
 
 /** One sentence for an event in the timeline. */
-export const eventTitle = (e) => TIMELINE_TEXT[e.type] ?? "Something was noticed.";
+export function eventTitle(e) {
+  if (e.type === "virtual_camera" && e.detail) return `The camera looks like virtual camera software (named "${e.detail}").`;
+  return TIMELINE_TEXT[e.type] ?? "Something was noticed.";
+}
+
+const CHECK_NAME = { objects: "The object check (phone, laptop, book, another person)", camera: "The camera check (covered or frozen)" };
+
+/** What the object check or the camera check covered in one round. c = { status, samples, expected? } from the server. */
+export function checkCoverageInfo(check, c) {
+  const name = CHECK_NAME[check] ?? "The check";
+  const pct = c?.expected > 0 ? Math.min(100, Math.round((c.samples / c.expected) * 100)) : null;
+  const share = pct === null ? "" : ` (${pct}% of the looks)`;
+  switch (c?.status) {
+    case "on": return { text: `${name} ran for the whole round${share}.`, warn: false };
+    case "partial": return { text: `${name} ran for only part of the round${share}. The rest was not checked.`, warn: true };
+    case "unavailable": return { text: `${name} was not available, so it was not checked.`, warn: true };
+    default: return { text: `${name} did not report anything for this round, so it may not have run.`, warn: true };
+  }
+}
+
+/** A sentence for a hint (a pattern, not an event). */
+export function hintText(h) {
+  if (h.code === "fast_correct_answers") return `${h.count} answers were correct and were given within ${h.seconds} seconds of the question appearing.`;
+  if (h.code === "repeated_event") return `${(LABEL[h.type] ?? h.type).replace(/^./, (c) => c.toUpperCase())}: ${h.count} times.`;
+  return "";
+}
 
 export function eventWhere(e) {
   const t = e.videoOffsetMs !== null && e.videoOffsetMs !== undefined ? ` · ${formatOffset(e.videoOffsetMs)} in the video` : "";

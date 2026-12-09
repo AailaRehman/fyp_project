@@ -36,7 +36,8 @@ window.__jaw = %JAW%;
 const ok = () => ({ faceLandmarks: [[]], faceBlendshapes: [{ categories: [{ categoryName: 'eyeBlinkLeft', score: 0 }, { categoryName: 'jawOpen', score: window.__jaw }] }],
   facialTransformationMatrixes: [{ data: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] }] });
 window.__fakeVision = `export const FilesetResolver = { forVisionTasks: async () => ({}) };
-export const FaceLandmarker = { createFromOptions: async () => ({ detectForVideo: () => (${ok.toString()})() }) };`;
+export const FaceLandmarker = { createFromOptions: async () => ({ detectForVideo: () => (${ok.toString()})() }) };
+export const ObjectDetector = { createFromOptions: async () => ({ detectForVideo: () => ({ detections: [] }) }) };`;
 window.SpeechRecognition = class { start() {} stop() {} abort() {} };
 window.webkitSpeechRecognition = window.SpeechRecognition;
 if (window.speechSynthesis) { window.speechSynthesis.speak = (u) => setTimeout(() => u.onend && u.onend(new Event('end')), 1200); window.speechSynthesis.cancel = () => {}; }

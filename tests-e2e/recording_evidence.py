@@ -50,6 +50,7 @@ FAKE_VISION = """
 const ok = () => ({ faceLandmarks: [[]], faceBlendshapes: [{ categories: [{ categoryName: 'eyeBlinkLeft', score: 0 }] }],
   facialTransformationMatrixes: [{ data: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] }] });
 export const FilesetResolver = { forVisionTasks: async () => ({}) };
+export const ObjectDetector = { createFromOptions: async () => ({ detectForVideo: () => ({ detections: [] }) }) };
 export const FaceLandmarker = { createFromOptions: async () => ({ detectForVideo: () => {
   const g = window.__gaze; if (g === 'none') return { faceLandmarks: [] };
   if (g === 'two') { const r = ok(); r.faceLandmarks = [[], []]; return r; } return ok(); } }) };

@@ -8,6 +8,8 @@ import GazeStatus from "../components/GazeStatus.jsx";
 import { useSpeechAnswer } from "../hooks/useSpeechAnswer.js";
 import { useInterviewWatch } from "../hooks/useInterviewWatch.js";
 import RecordingBadge from "../components/RecordingBadge.jsx";
+import FullscreenBanner from "../components/FullscreenBanner.jsx";
+import { enterFullscreen } from "../utils/fullscreen.js";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import EvidenceView from "../components/EvidenceView.jsx";
 import { ruleText } from "../utils/integrityText.js";
@@ -70,6 +72,7 @@ export default function VoiceInterview() {
     setStarting(true);
     try {
       if (state.status === "mcq_passed") applyState(await api(`/api/interview/${id}/voice/start`, { method: "POST" }));
+      enterFullscreen(); // a click is needed, and this is one
       gaze.calibrate();
       audio.calibrate();
       setGate(false);
@@ -141,7 +144,7 @@ export default function VoiceInterview() {
 
   // Recording, face check and rule-break watch: only while the interview is running (not on the ready screen, where
   // permission prompts appear). Every event gets a camera picture, and a screenshot if the screen is shared.
-  const { gaze, integrity, recorder, audio } = useInterviewWatch({
+  const { gaze, integrity, recorder, audio, env } = useInterviewWatch({
     id,
     phase: "voice",
     active: !gate && !!state?.turn,
@@ -236,6 +239,7 @@ export default function VoiceInterview() {
           </div>
 
           <IntegrityBanner {...integrity} />
+          <FullscreenBanner env={env} active={!gate && !!state?.turn} />
           <h1 className="mt-6 select-none font-display text-2xl font-semibold leading-snug">{turn.question}</h1>
           <p className="mt-3 flex items-center gap-2 text-sm text-muted" aria-live="polite">
             {listening && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-danger" />}

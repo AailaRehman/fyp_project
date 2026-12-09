@@ -7,6 +7,7 @@ import GazeStatus from "./GazeStatus.jsx";
 import { RULES, consentBody, consentMatches, consentSections } from "../utils/consent.js";
 import { readiness } from "../utils/capture.js";
 import { snapshotFromStream } from "../utils/frames.js";
+import { enterFullscreen } from "../utils/fullscreen.js";
 
 const secondaryBtn = "rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface disabled:opacity-50";
 
@@ -25,7 +26,7 @@ function Step({ n, title, done, children }) {
 
 /* The ready screen before the multiple-choice round: consent and rules, camera and microphone, optional screen
    share, reference photo, then Start. The server starts the clock only when Start is pressed. */
-export default function ReadyScreen({ state, media, gaze, audio, onStarted }) {
+export default function ReadyScreen({ state, media, gaze, audio, env, onStarted }) {
   const { camera, screen } = media;
   const [ticked, setTicked] = useState(false);
   const [photo, setPhoto] = useState({ status: state.referencePhoto ? "done" : "idle", url: null });
@@ -77,6 +78,7 @@ export default function ReadyScreen({ state, media, gaze, audio, onStarted }) {
 
   async function start() {
     if (!ready.ready || starting) return;
+    enterFullscreen(); // must happen inside this click; a refusal does not stop the interview
     setStarting(true);
     setError("");
     gaze.calibrate(); // "this is how I sit when I look at the screen"
@@ -175,7 +177,9 @@ export default function ReadyScreen({ state, media, gaze, audio, onStarted }) {
           </Step>
 
           <Step n={5} title="Start" done={false}>
-            <p className="text-muted">Sit the way you will during the test and look at the screen, then press Start. The first question appears and the timer begins.</p>
+            <p className="text-muted">Sit the way you will during the test and look at the screen, then press Start. The page goes fullscreen, the first question appears and the timer begins.</p>
+            {env?.info.secondMonitor && <p role="note" className="text-signal" data-testid="second-monitor-note">A second screen is connected. Please disconnect it or turn it off. This will be noted in your results.</p>}
+            {env?.info.virtualCamera && <p role="note" className="text-signal" data-testid="virtual-camera-note">Your camera looks like virtual camera software ("{env.info.virtualCamera}"). This will be noted in your results.</p>}
             {ready.messages.length > 0 && (
               <ul className="list-disc pl-5 text-muted" data-testid="missing-list">{ready.messages.map((m) => <li key={m}>{m}</li>)}</ul>
             )}

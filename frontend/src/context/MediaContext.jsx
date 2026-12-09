@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef } fr
 import { useLocation } from "react-router-dom";
 import { useCamera } from "../hooks/useCamera.js";
 import { useScreenShare } from "../hooks/useScreenShare.js";
+import { leaveFullscreen } from "../utils/fullscreen.js";
 
 /* The camera, microphone and (optional) screen share belong to the whole interview, not to one page, so they live
    here. They stay on when the multiple-choice round hands over to the voice interview, and they are switched off
@@ -17,6 +18,7 @@ export function MediaProvider({ children }) {
   const stopAll = useCallback(() => {
     camera.stop();
     screen.stop();
+    leaveFullscreen(); // the interview is over (or abandoned)
   }, [camera.stop, screen.stop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Called when the screen share ends after it had started. Returns a function that removes the listener. */

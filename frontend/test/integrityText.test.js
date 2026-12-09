@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LABEL, WHAT, noticeText, ruleText, strikesText } from "../src/utils/integrityText.js";
 
-const GAZE_AND_SCREEN = ["looking_away", "no_face", "multiple_faces", "screen_share_stopped", "speech_detected", "speech_mouth_closed"];
+const GAZE_AND_SCREEN = ["looking_away", "no_face", "multiple_faces", "screen_share_stopped", "speech_detected", "speech_mouth_closed", "phone_visible", "second_person_visible", "laptop_visible", "book_visible", "camera_covered", "camera_frozen", "fullscreen_exit", "second_monitor", "virtual_camera"];
 const LAYER1 = ["tab_switch", "window_blur", "copy", "cut", "paste", "context_menu"];
 
 test("every event type has a notice and a results label", () => {

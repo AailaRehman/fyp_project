@@ -13,6 +13,15 @@ export const WHAT = {
   multiple_faces: "More than one face was in view of the camera.",
   speech_detected: "Speech was heard. Speaking is not allowed during the multiple-choice round.",
   speech_mouth_closed: "Speech was heard while your own mouth was closed.",
+  phone_visible: "A phone was seen in the camera picture.",
+  second_person_visible: "A second person was seen in the camera picture.",
+  laptop_visible: "A laptop was seen in the camera picture.",
+  book_visible: "A book was seen in the camera picture.",
+  camera_covered: "Your camera picture is dark or blocked, as if the lens is covered.",
+  camera_frozen: "Your camera picture has stopped changing.",
+  fullscreen_exit: "You left fullscreen. Please go back to fullscreen.",
+  second_monitor: "A second screen is connected.",
+  virtual_camera: "Your camera looks like virtual camera software.",
 };
 
 export const LABEL = {
@@ -28,6 +37,15 @@ export const LABEL = {
   multiple_faces: "had more than one face in view",
   speech_detected: "was heard speaking during the multiple-choice round",
   speech_mouth_closed: "was heard speaking while their mouth was closed",
+  phone_visible: "had a phone in view",
+  second_person_visible: "had a second person in view",
+  laptop_visible: "had a laptop in view",
+  book_visible: "had a book in view",
+  camera_covered: "had a covered or blocked camera",
+  camera_frozen: "had a frozen camera picture",
+  fullscreen_exit: "left fullscreen",
+  second_monitor: "had a second screen connected",
+  virtual_camera: "used what looks like virtual camera software",
 };
 
 /** limit 0 = evidence mode: recorded, shown in the results, nothing ends the interview. */

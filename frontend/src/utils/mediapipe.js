@@ -4,6 +4,7 @@
 export const MEDIAPIPE_VERSION = "1.2.2";
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}`;
 export const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+export const OBJECT_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
 const LOAD_TIMEOUT_MS = 30000;
 
 function withTimeout(promise, ms) {
@@ -14,9 +15,24 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
+let visionLoading = null;
+/** The MediaPipe library and its WebAssembly files, loaded once and shared by the face tracker and the object detector. */
+function loadVision() {
+  if (!visionLoading) {
+    visionLoading = (async () => {
+      const vision = await import(/* @vite-ignore */ `${CDN}/vision_bundle.mjs`);
+      const fileset = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+      return { vision, fileset };
+    })().catch((e) => {
+      visionLoading = null;
+      throw e;
+    });
+  }
+  return visionLoading;
+}
+
 async function load() {
-  const vision = await import(/* @vite-ignore */ `${CDN}/vision_bundle.mjs`);
-  const fileset = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+  const { vision, fileset } = await loadVision();
   return vision.FaceLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" }, // one check every 2 seconds is easy for the CPU
     runningMode: "VIDEO",
@@ -37,4 +53,29 @@ export function getFaceLandmarker() {
     });
   }
   return loading;
+}
+
+let objectLoading = null;
+
+/** Resolves to an object detector (phone, laptop, book, person), or rejects. Only loads once per page. */
+export function getObjectDetector(labels) {
+  if (!objectLoading) {
+    objectLoading = withTimeout(
+      (async () => {
+        const { vision, fileset } = await loadVision();
+        return vision.ObjectDetector.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: "CPU" },
+          runningMode: "VIDEO",
+          scoreThreshold: 0.4, // lower than our own limits (utils/objects.js), which decide per kind
+          maxResults: 10,
+          categoryAllowlist: labels, // only the wanted labels are asked for
+        });
+      })(),
+      LOAD_TIMEOUT_MS
+    ).catch((e) => {
+      objectLoading = null;
+      throw e;
+    });
+  }
+  return objectLoading;
 }

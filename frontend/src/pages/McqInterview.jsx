@@ -8,6 +8,7 @@ import ReadyScreen from "../components/ReadyScreen.jsx";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import CameraPreview from "../components/CameraPreview.jsx";
 import RecordingBadge from "../components/RecordingBadge.jsx";
+import FullscreenBanner from "../components/FullscreenBanner.jsx";
 import GazeStatus from "../components/GazeStatus.jsx";
 import EvidenceView from "../components/EvidenceView.jsx";
 
@@ -50,7 +51,7 @@ export default function McqInterview() {
 
   // Recording, face check and rule-break watch, only while a question is on screen. The server counts and records;
   // every event gets a camera picture (and a screenshot if the screen is shared) taken at that moment.
-  const { gaze, integrity, recorder, audio } = useInterviewWatch({
+  const { gaze, integrity, recorder, audio, env } = useInterviewWatch({
     id,
     phase: "mcq",
     active: !!state?.current,
@@ -150,7 +151,7 @@ export default function McqInterview() {
   }
 
   // Ready screen first: consent, camera, reference photo. The server starts the clock when Start is pressed.
-  if (state.ready) return <ReadyScreen state={state} media={media} gaze={gaze} audio={audio} onStarted={apply} />;
+  if (state.ready) return <ReadyScreen state={state} media={media} gaze={gaze} audio={audio} env={env} onStarted={apply} />;
 
   if (state.result) return <Result state={state} />;
 
@@ -174,6 +175,7 @@ export default function McqInterview() {
       </div>
       <p className="sr-only" aria-live="polite">{secs === 10 ? "10 seconds left" : secs === 5 ? "5 seconds left" : ""}</p>
       <IntegrityBanner {...integrity} />
+      <FullscreenBanner env={env} active={!!state.current} />
       <div className="mt-4 flex items-center gap-3">
         <CameraPreview stream={media.camera.stream} status={media.camera.status} className="w-28 shrink-0" />
         <div>

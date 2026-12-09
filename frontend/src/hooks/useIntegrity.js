@@ -49,7 +49,7 @@ export function useIntegrity({ id, active, limit = 0, serverCount = 0, onAutoSub
         const item = queue.current[0];
         try {
           const agoMs = Math.max(0, Math.min(120000, Math.round(performance.now() - item.t)));
-          const body = { type: item.type, agoMs, ...(item.offsetMs !== null && { videoOffsetMs: item.offsetMs }) };
+          const body = { type: item.type, agoMs, ...(item.offsetMs !== null && { videoOffsetMs: item.offsetMs }), ...(item.detail && { detail: item.detail }) };
           const out = await api(`/api/interview/${idRef.current}/${item.kind === "event" ? "events" : "violations"}`, { method: "POST", body });
           queue.current.shift();
           if (out.count !== undefined) setLocalCount((c) => Math.max(c, out.count));
@@ -79,7 +79,7 @@ export function useIntegrity({ id, active, limit = 0, serverCount = 0, onAutoSub
   }, []);
 
   const enqueue = useCallback(
-    (kind, type, agoMs) => {
+    (kind, type, agoMs, detail) => {
       if (!activeRef.current) return;
       const c = captureRef.current;
       const offset = c?.offsetMs?.() ?? null;
@@ -87,6 +87,7 @@ export function useIntegrity({ id, active, limit = 0, serverCount = 0, onAutoSub
       queue.current.push({
         kind,
         type,
+        detail,
         t: performance.now() - agoMs,
         offsetMs: offset === null ? null : Math.max(0, offset - agoMs),
         shots,
@@ -108,10 +109,10 @@ export function useIntegrity({ id, active, limit = 0, serverCount = 0, onAutoSub
 
   /** Face-check events and "screen sharing stopped". agoMs = how long ago it began. Never counts as a warning. */
   const reportEvent = useCallback(
-    (type, { agoMs = 0 } = {}) => {
+    (type, { agoMs = 0, detail } = {}) => {
       if (!activeRef.current) return;
       setNotice({ type, count: null, limit, counted: false });
-      enqueue("event", type, agoMs);
+      enqueue("event", type, agoMs, detail);
     },
     [enqueue, limit]
   );
