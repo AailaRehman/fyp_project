@@ -133,7 +133,7 @@ test("POST /coverage stores the sound check coverage and shows it in the state",
 
 test("POST /coverage: bad input, wrong person, phase not started", async () => {
   const id = await started();
-  for (const body of [{}, { phase: "x", check: "audio", status: "on", samples: 1 }, { phase: "mcq", check: "objects", status: "on", samples: 1 }, { phase: "mcq", check: "audio", status: "fine", samples: 1 }, { phase: "mcq", check: "audio", status: "on", samples: -1 }, { phase: "mcq", check: "audio", status: "on", samples: 1.5 }]) {
+  for (const body of [{}, { phase: "x", check: "audio", status: "on", samples: 1 }, { phase: "mcq", check: "environment", status: "on", samples: 1 }, { phase: "mcq", check: "audio", status: "fine", samples: 1 }, { phase: "mcq", check: "audio", status: "on", samples: -1 }, { phase: "mcq", check: "audio", status: "on", samples: 1.5 }]) {
     assert.equal((await cover(cand, id, body)).status, 400, JSON.stringify(body));
   }
   const good = { phase: "mcq", check: "audio", status: "on", samples: 5 };
@@ -148,10 +148,10 @@ test("POST /coverage: bad input, wrong person, phase not started", async () => {
   await call("GET", `/api/interview/${ready}`, other);
 });
 
-test("the consent version moved to v2 because sound analysis was added", async () => {
-  assert.equal(CONSENT_VERSION, "2026-12-v2");
+test("the consent version is checked: a page that still shows an older text cannot start", async () => {
+  assert.equal(CONSENT_VERSION, "2026-12-v3"); // v3: object check, camera health, fullscreen, second screen, camera name
   const id = (await call("POST", "/api/interview/start", cand, { role: "Backend Developer", level: "mid", count: 5 })).body.id;
-  const old = await call("POST", `/api/interview/${id}/mcq/begin`, cand, { consent: { ...consent, version: "2026-12-v1" } });
+  const old = await call("POST", `/api/interview/${id}/mcq/begin`, cand, { consent: { ...consent, version: "2026-12-v2" } });
   assert.deepEqual([old.status, old.body.error], [400, "consent_outdated"]); // a page that still shows the v1 text cannot start
   await call("POST", `/api/interview/${id}/mcq/begin`, cand, { consent });
   await finish(cand, id);

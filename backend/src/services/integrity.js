@@ -3,7 +3,7 @@
    in later parts, audio and objects. The browser only says WHAT it saw. The server decides the source,
    the severity, the phase, the question number, the time, and whether evidence (snapshot) may be kept.
    Nothing here rejects a candidate. The level is a hint for the human who reads the report. */
-import { EVENT_TYPES, PHASE_ONLY } from "../constants.js";
+import { DETAIL_TYPES, EVENT_TYPES, PHASE_ONLY } from "../constants.js";
 import { IN_PROGRESS, StateError, isBegun } from "./mcq.js";
 import { VOICE_IN_PROGRESS } from "./voice.js";
 
@@ -21,7 +21,10 @@ const ms = (d) => new Date(d).getTime();
 
 /** Records one event. Returns { recorded, event }. recorded=false means it was merged with the one before
     or the limit was reached (a normal outcome, not an error). */
-export function recordEvent(doc, { type, agoMs = 0, videoOffsetMs = null }, now, { maxEvidence = 60 } = {}) {
+/** A short text from the browser (the camera's name): control characters removed, at most 80 characters. */
+export const cleanDetail = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || null : null);
+
+export function recordEvent(doc, { type, agoMs = 0, videoOffsetMs = null, detail = null }, now, { maxEvidence = 60 } = {}) {
   const def = EVENT_TYPES[type];
   if (!def) throw new StateError("unknown_event_type");
   if (doc.status !== IN_PROGRESS && doc.status !== VOICE_IN_PROGRESS) throw new StateError("not_in_progress");
@@ -63,6 +66,7 @@ export function recordEvent(doc, { type, agoMs = 0, videoOffsetMs = null }, now,
     videoOffsetMs: offset,
     evidenceAllowed,
     evidenceNote,
+    detail: DETAIL_TYPES.includes(type) ? cleanDetail(detail) : null,
     evidence: { snapshot: null, screen: null },
   };
   events.push(event);
@@ -84,6 +88,7 @@ export function buildTimeline(doc) {
     videoOffsetMs: e.videoOffsetMs ?? null,
     evidence: { snapshot: !!e.evidence?.snapshot, screen: !!e.evidence?.screen },
     evidenceNote: e.evidenceNote ?? null,
+    detail: e.detail ?? null,
   }));
   const legacy = (type, at, phase, questionNumber) => {
     const def = EVENT_TYPES[type];
@@ -127,38 +132,69 @@ export function gazeCoverage(doc) {
 }
 
 export const COVERAGE_STATUSES = ["on", "partial", "unavailable"];
-export const COVERAGE_FRAME_MS = 100; // the sound check looks about every 100 ms
+// How often each check looks, and how many extra looks are allowed on top of the time that really passed.
+export const COVERAGE_INTERVAL_MS = { audio: 100, objects: 3000, camera: 2000 };
+export const COVERAGE_ALLOWANCE = { audio: 50, objects: 5, camera: 5 };
 
 /** The browser reports how much of a phase one automatic check covered (for now only "audio").
     Samples are capped by the time that really passed, and an older report never replaces a newer one. */
-export function recordCoverage(doc, { phase, check, status, samples }, now) {
+export function recordCoverage(doc, { phase, check, status, samples, expected }, now) {
   if (!["mcq", "voice"].includes(phase)) throw new StateError("unknown_phase");
   if (!COVERAGE_STATUSES.includes(status)) throw new StateError("unknown_status");
   const startedAt = phase === "mcq" ? (isBegun(doc) ? (doc.mcq.begunAt ?? doc.mcq.questionStartedAt) : null) : doc.voice?.startedAt;
   if (!startedAt) throw new StateError("not_started");
   const elapsedMs = Math.max(0, ms(now) - ms(startedAt));
-  const capped = status === "unavailable" ? 0 : Math.min(Math.max(0, Math.round(samples) || 0), Math.floor(elapsedMs / COVERAGE_FRAME_MS) + 50);
+  if (!COVERAGE_INTERVAL_MS[check]) throw new StateError("unknown_check");
+  const limit = Math.floor(elapsedMs / COVERAGE_INTERVAL_MS[check]) + COVERAGE_ALLOWANCE[check];
+  const capped = status === "unavailable" ? 0 : Math.min(Math.max(0, Math.round(samples) || 0), limit);
+  const exp = Number.isFinite(expected) && status !== "unavailable" ? Math.min(Math.max(0, Math.round(expected)), limit) : null;
   doc.coverage ??= {};
   doc.coverage[phase] ??= {};
   const old = doc.coverage[phase][check];
   if (old && old.samples > capped) return false; // a late, older report
-  doc.coverage[phase][check] = { status, samples: capped, updatedAt: now };
+  doc.coverage[phase][check] = { status, samples: capped, ...(exp !== null && { expected: exp }), updatedAt: now };
   return true;
 }
 
-/** What the sound check covered per phase. "unknown" = it never reported, which is not the same as "on". */
-export function audioCoverage(doc) {
+/** What one automatic check ("audio", "objects", "camera") covered per phase. "unknown" = it never reported, which is not the same as "on". */
+export function checkCoverage(doc, check) {
   const of = (phase) => {
-    const e = doc.coverage?.[phase]?.audio;
-    return e?.status ? { status: e.status, samples: e.samples || 0 } : { status: "unknown", samples: 0 };
+    const e = doc.coverage?.[phase]?.[check];
+    if (!e?.status) return { status: "unknown", samples: 0 };
+    return { status: e.status, samples: e.samples || 0, ...(e.expected != null && { expected: e.expected }) };
   };
   return { mcq: of("mcq"), voice: of("voice") };
+}
+export const audioCoverage = (doc) => checkCoverage(doc, "audio");
+
+// ---------- hints: patterns worth a person's attention. They are NOT events and carry no weight in the level. ----------
+export const FAST_ANSWER_MS = 2500;
+export const REPEAT_AT = 4;
+const REPEAT_TYPES = ["looking_away", "no_face", "tab_switch", "window_blur", "speech_detected", "speech_mouth_closed", "fullscreen_exit"];
+
+export function hintsFor(doc, timeline) {
+  const hints = [];
+  let prev = doc.mcq?.begunAt ?? doc.mcq?.questionStartedAt ?? null;
+  let fast = 0;
+  for (const a of Array.from(doc.mcq?.answers ?? [])) {
+    if (prev && a.correct && !a.timedOut && ms(a.answeredAt) - ms(prev) < FAST_ANSWER_MS) fast += 1;
+    prev = a.answeredAt;
+  }
+  if (fast >= 3) hints.push({ code: "fast_correct_answers", count: fast, seconds: FAST_ANSWER_MS / 1000 });
+  const counts = {};
+  for (const e of timeline) if (REPEAT_TYPES.includes(e.type)) counts[e.type] = (counts[e.type] || 0) + 1;
+  for (const [type, count] of Object.entries(counts)) if (count >= REPEAT_AT) hints.push({ code: "repeated_event", type, count });
+  return hints;
 }
 
 /** Everything the candidate (or later the recruiter) needs about integrity, in one object. */
 export function integrityView(doc, thresholds = DEFAULT_THRESHOLDS, { withTimeline = false } = {}) {
   const timeline = buildTimeline(doc);
-  const out = { ...integrityLevel(timeline, thresholds), coverage: { ...gazeCoverage(doc), audio: audioCoverage(doc) } };
+  const out = {
+    ...integrityLevel(timeline, thresholds),
+    coverage: { ...gazeCoverage(doc), audio: audioCoverage(doc), objects: checkCoverage(doc, "objects"), camera: checkCoverage(doc, "camera") },
+    hints: hintsFor(doc, timeline),
+  };
   if (withTimeline) out.timeline = timeline;
   return out;
 }

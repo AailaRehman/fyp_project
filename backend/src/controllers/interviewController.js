@@ -108,6 +108,7 @@ const coverageSchema = z.object({
   check: z.enum(COVERAGE_CHECKS),
   status: z.enum(COVERAGE_STATUSES),
   samples: z.number().int().min(0).max(1000000),
+  expected: z.number().int().min(0).max(1000000).optional(), // how many looks the check should have made
 });
 
 // Events that are not Layer 1 violations: gaze events and "screen share stopped". They never count as strikes.
@@ -115,6 +116,7 @@ const eventSchema = z.object({
   type: z.enum(CLIENT_EVENT_TYPES),
   agoMs: z.number().min(0).max(120000).optional(),
   videoOffsetMs: z.number().min(0).max(4 * 3600 * 1000).optional(),
+  detail: z.string().max(200).optional(), // kept only for types that may carry one (the camera's name)
 });
 
 const badRequest = (res, parsed) =>

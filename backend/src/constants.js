@@ -26,15 +26,31 @@ export const EVENT_TYPES = {
   // Part 2 (audio). The sound is analysed in the browser only as loudness and frequency band: no words are understood.
   speech_detected: { source: "audio", severity: "warning" }, // multiple-choice round: sustained speech
   speech_mouth_closed: { source: "audio", severity: "warning" }, // voice round: speech while the candidate's own mouth is closed
+  // Part 3: objects seen by the camera (MediaPipe ObjectDetector, in the browser) and the environment.
+  phone_visible: { source: "object", severity: "serious" },
+  second_person_visible: { source: "object", severity: "serious" }, // a second body in view, even when the face is not visible
+  laptop_visible: { source: "object", severity: "warning" },
+  book_visible: { source: "object", severity: "info" }, // a shelf behind the candidate often triggers this, so it carries no weight
+  camera_covered: { source: "environment", severity: "serious" }, // the picture is dark and flat: covered, or the lens is blocked
+  camera_frozen: { source: "environment", severity: "warning" }, // the picture does not change at all: a still image or a stuck camera
+  fullscreen_exit: { source: "environment", severity: "warning" },
+  second_monitor: { source: "environment", severity: "warning" },
+  virtual_camera: { source: "environment", severity: "warning" }, // the camera's name looks like virtual camera software (easy to hide by renaming)
 };
+// Events that may carry one short text (the camera's name). For every other type it is dropped.
+export const DETAIL_TYPES = ["virtual_camera"];
 export const ALL_EVENT_TYPES = Object.keys(EVENT_TYPES);
 // Some events only make sense in one phase: speaking is expected in the voice interview, and not in the multiple-choice round.
 export const PHASE_ONLY = { speech_detected: "mcq", speech_mouth_closed: "voice" };
 // What the browser may report on POST /:id/events (the Layer 1 types still go to /violations).
-export const CLIENT_EVENT_TYPES = [...GAZE_EVENT_TYPES, "screen_share_stopped", "speech_detected", "speech_mouth_closed"];
-// Checks whose coverage the browser reports (POST /:id/coverage). Part 3 adds "objects" and "environment".
-export const COVERAGE_CHECKS = ["audio"];
+export const CLIENT_EVENT_TYPES = [
+  ...GAZE_EVENT_TYPES, "screen_share_stopped", "speech_detected", "speech_mouth_closed",
+  "phone_visible", "second_person_visible", "laptop_visible", "book_visible",
+  "camera_covered", "camera_frozen", "fullscreen_exit", "second_monitor", "virtual_camera",
+];
+// Checks whose coverage the browser reports (POST /:id/coverage): the sound check, the object check and the camera-health check.
+export const COVERAGE_CHECKS = ["audio", "objects", "camera"];
 
 // Consent text version. If the wording changes, change this, and old consents show the old version.
-export const CONSENT_VERSION = "2026-12-v2"; // v2: sound analysis added to the automatic checks
+export const CONSENT_VERSION = "2026-12-v3"; // v2: sound analysis added. v3: object check, camera health, fullscreen, second screen, camera name to the automatic checks
 export const CONSENT_CHOICES = ["video", "audio", "snapshots", "screenCapture"];

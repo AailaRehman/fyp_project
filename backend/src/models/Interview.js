@@ -74,6 +74,9 @@ const violationSchema = new Schema(
   { _id: false }
 );
 
+// What one automatic check covered in one phase. expected = how many looks it should have made (optional).
+const coverageEntry = new Schema({ status: String, samples: Number, expected: Number, updatedAt: Date }, { _id: false });
+
 // One integrity event (Step 9A): browser, gaze (and later audio/object) in a single list.
 // evidence holds ids of stored files (a camera snapshot and, if the candidate shared the screen, a screen capture).
 const eventSchema = new Schema(
@@ -88,6 +91,7 @@ const eventSchema = new Schema(
     videoOffsetMs: { type: Number, default: null }, // position in the recording of this phase
     evidenceAllowed: { type: Boolean, default: false }, // false = rate limit or cap reached: logged without pictures
     evidenceNote: { type: String, default: null },
+    detail: { type: String, default: null }, // one short text, only for some types (the camera's name)
     evidence: {
       snapshot: { type: String, default: null },
       screen: { type: String, default: null },
@@ -143,8 +147,8 @@ const interviewSchema = new Schema(
     purgedAt: { type: Date, default: null }, // set when the retention job deleted the files
     // What each automatic check covered, per phase, as reported by the browser. Missing = it never reported.
     coverage: {
-      mcq: { audio: { type: new Schema({ status: String, samples: Number, updatedAt: Date }, { _id: false }), default: null } },
-      voice: { audio: { type: new Schema({ status: String, samples: Number, updatedAt: Date }, { _id: false }), default: null } },
+      mcq: { audio: { type: coverageEntry, default: null }, objects: { type: coverageEntry, default: null }, camera: { type: coverageEntry, default: null } },
+      voice: { audio: { type: coverageEntry, default: null }, objects: { type: coverageEntry, default: null }, camera: { type: coverageEntry, default: null } },
     },
     // What the candidate agreed to before the clock started (text version, time, choices).
     consent: {
