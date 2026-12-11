@@ -51,7 +51,7 @@ const passed = (t) => mcqRound(t, 3);
 before(async () => {
   server = createApp({
     userModel: makeFakeUser(), interviewModel: fake.interviews, aiClient: fake.ai,
-    shuffleOptions: false, requireReferencePhoto: false, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30,
+    shuffleOptions: false, requireReferencePhoto: false, requireScreenShare: false, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30,
   }).listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
   cand = await register("cand", "candidate");

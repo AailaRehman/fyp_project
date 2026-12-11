@@ -6,7 +6,7 @@ import { DEFAULT_THRESHOLDS, integrityView } from "./integrity.js";
 export const OPEN_STATUSES = [mcq.IN_PROGRESS, voice.VOICE_IN_PROGRESS];
 
 /** The one place that decides what the browser sees, whichever phase the interview is in. */
-export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT_THRESHOLDS, requireReferencePhoto = false, retentionDays = 30 } = {}) {
+export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT_THRESHOLDS, requireReferencePhoto = false, requireScreenShare = false, retentionDays = 30 } = {}) {
   // An interview closed on the ready screen never reached the voice phase, so it has the MCQ-style state.
   const inVoice = voice.isVoiceStatus(doc.status) && !(doc.status === voice.ABANDONED && !doc.voice?.turns?.length);
   const base = inVoice ? voice.publicVoiceState(doc) : mcq.publicState(doc, now);
@@ -16,6 +16,7 @@ export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT
   return {
     ...base,
     autoSubmitted: !!doc.autoSubmitted,
+    requireScreenShare, // the voice page needs it too: the share must still be on there
     violations: violationView(doc, violationLimit),
     // The full timeline is only sent once the interview is over, the level is always there.
     integrity: integrityView(doc, thresholds, { withTimeline: !open }),

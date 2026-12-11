@@ -32,6 +32,16 @@ def jpeg_ok(path):
     return d[:3] == b"\xff\xd8\xff" and d[-2:] == b"\xff\xd9" and len(d) > 500
 
 INIT = """
+window.__surface = 'monitor';
+navigator.mediaDevices.getDisplayMedia = async () => {
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+  const g = c.getContext('2d'); let n = 0;
+  setInterval(() => { g.fillStyle = '#123'; g.fillRect(0,0,1280,720); g.fillStyle = '#fff'; g.font = '48px sans-serif'; g.fillText('fake screen ' + (n++), 50, 100); }, 100);
+  const s = c.captureStream(10); const t = s.getVideoTracks()[0]; const orig = t.getSettings.bind(t);
+  t.getSettings = () => ({ ...orig(), displaySurface: window.__surface });
+  window.__lastScreenTrack = t;
+  return s;
+};
 window.__jaw = %JAW%;
 const ok = () => ({ faceLandmarks: [[]], faceBlendshapes: [{ categories: [{ categoryName: 'eyeBlinkLeft', score: 0 }, { categoryName: 'jawOpen', score: window.__jaw }] }],
   facialTransformationMatrixes: [{ data: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] }] });
@@ -72,6 +82,8 @@ with sync_playwright() as p:
     expect(pg.get_by_text("Camera and microphone are on")).to_be_visible()
     pg.get_by_test_id("photo-take").click()
     expect(pg.get_by_role("img", name="Your reference photo")).to_be_visible()
+    pg.get_by_test_id("screen-share-start").click()
+    expect(pg.get_by_test_id("screen-ok")).to_be_visible()   # sharing is required: Start stays disabled without it
 
     if scenario == "muted":
         expect(pg.get_by_test_id("mic-muted")).to_be_visible(timeout=15000)

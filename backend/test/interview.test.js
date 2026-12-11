@@ -40,7 +40,7 @@ before(async () => {
     userModel: makeFakeUser(),
     interviewModel: fake.interviews,
     aiClient: fake.ai,
-    shuffleOptions: false, requireReferencePhoto: false,
+    shuffleOptions: false, requireReferencePhoto: false, requireScreenShare: false,
     now: () => new Date(nowMs),
     startLimit: 1000,
   }).listen(0);

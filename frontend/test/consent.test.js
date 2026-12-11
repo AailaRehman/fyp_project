@@ -36,3 +36,9 @@ test("the rules cover the list the supervisor asked for", () => {
   const all = RULES.join(" ").toLowerCase();
   for (const word of ["tabs or windows", "fullscreen", "other people", "other devices", "speak", "copy, cut, paste and right-click"]) assert.ok(all.includes(word), word);
 });
+
+test("with a required screen share, the consent says it is required", () => {
+  const c = consentSections({ screenOn: true, screenRequired: true });
+  assert.match(c.recorded.join(" "), /required for this interview/);
+  assert.doesNotMatch(consentSections({ screenOn: true, screenRequired: false }).recorded.join(" "), /required/);
+});

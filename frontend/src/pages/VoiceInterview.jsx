@@ -9,6 +9,7 @@ import { useSpeechAnswer } from "../hooks/useSpeechAnswer.js";
 import { useInterviewWatch } from "../hooks/useInterviewWatch.js";
 import RecordingBadge from "../components/RecordingBadge.jsx";
 import FullscreenBanner from "../components/FullscreenBanner.jsx";
+import ScreenShareBanner from "../components/ScreenShareBanner.jsx";
 import { enterFullscreen } from "../utils/fullscreen.js";
 import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import EvidenceView from "../components/EvidenceView.jsx";
@@ -174,6 +175,7 @@ export default function VoiceInterview() {
 
   if (gate) {
     const resuming = state.status === "interview_in_progress";
+    const needShare = state.requireScreenShare !== false && media.screen.status !== "on" && media.screen.status !== "unsupported"; // unsupported: the MCQ round could not have started either
     return (
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <h1 className="font-display text-3xl font-bold tracking-tight">{resuming ? "Welcome back" : "Voice interview"}</h1>
@@ -204,12 +206,22 @@ export default function VoiceInterview() {
                     {cam.status === "asking" ? "Waiting for permission..." : "Turn on camera and microphone"}
                   </button>
                 )}
-                {cam.status === "on" && (
+                {cam.status === "on" && needShare && (
+                  <button onClick={media.screen.start} disabled={media.screen.status === "asking"} data-testid="voice-screen-share" className={primaryBtn + " w-auto px-6"}>
+                    {media.screen.status === "asking" ? "Choose what to share..." : "Share my whole screen"}
+                  </button>
+                )}
+                {cam.status === "on" && !needShare && (
                   <button onClick={begin} disabled={starting} className={primaryBtn + " w-auto px-6"}>
                     {starting ? "Getting your first question..." : resuming ? "Continue the interview" : "Start the interview"}
                   </button>
                 )}
               </div>
+              {cam.status === "on" && needShare && (
+                <p role="alert" data-testid="voice-share-needed" className="mt-3 text-sm text-signal">
+                  {media.screen.status === "wrong_surface" ? "You shared a window or a tab. Please share your entire screen." : "Your screen is not being shared. Sharing your entire screen is required for this interview."}
+                </p>
+              )}
               {cam.status === "denied" && <p role="alert" className="mt-3 text-sm text-danger">Camera or microphone access was blocked. Click the lock icon in the address bar, allow both, then try again.</p>}
               {cam.status === "error" && <p role="alert" className="mt-3 text-sm text-danger">No camera or microphone could be opened. Check that they are connected and not used by another app.</p>}
               {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
@@ -240,6 +252,7 @@ export default function VoiceInterview() {
 
           <IntegrityBanner {...integrity} />
           <FullscreenBanner env={env} active={!gate && !!state?.turn} />
+          <ScreenShareBanner media={media} required={state?.requireScreenShare !== false} active={!gate && !!state?.turn} />
           <h1 className="mt-6 select-none font-display text-2xl font-semibold leading-snug">{turn.question}</h1>
           <p className="mt-3 flex items-center gap-2 text-sm text-muted" aria-live="polite">
             {listening && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-danger" />}

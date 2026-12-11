@@ -127,7 +127,7 @@ const badRequest = (res, parsed) =>
 
 export function makeInterviewController({
   Interview, ai, now = () => new Date(), limitSeconds, voiceQuestions = 5, idleMinutes = 30,
-  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null, requireReferencePhoto = false, retentionDays = 30,
+  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null, requireReferencePhoto = false, requireScreenShare = false, retentionDays = 30,
 }) {
   const aiFail = (res, e) => {
     if (!(e instanceof AiError)) throw e;
@@ -164,7 +164,7 @@ export function makeInterviewController({
     return doc;
   }
 
-  const view = (doc, t) => publicState(doc, t, { violationLimit, thresholds, requireReferencePhoto, retentionDays });
+  const view = (doc, t) => publicState(doc, t, { violationLimit, thresholds, requireReferencePhoto, requireScreenShare, retentionDays });
 
   // What the browser needs to know after an event: its number, and whether a picture may be uploaded for it.
   const eventInfo = (e) => (e ? { eventSeq: e.seq, evidenceAllowed: e.evidenceAllowed, evidenceNote: e.evidenceNote } : { eventSeq: null, evidenceAllowed: false, evidenceNote: null });
@@ -231,6 +231,11 @@ export function makeInterviewController({
       if (requireReferencePhoto && !doc.referencePhoto && doc.status === IN_PROGRESS && !isBegun(doc)) {
         return res.status(409).json({ error: "reference_photo_required", state: view(doc, t) });
       }
+      // The whole screen must be shared before the clock starts. The server can only see the candidate's statement, but
+      // it also refuses to keep a screen picture without that statement, so a false statement gives no screen evidence.
+      if (requireScreenShare && !p.data.consent.choices.screenCapture && doc.status === IN_PROGRESS && !isBegun(doc)) {
+        return res.status(409).json({ error: "screen_share_required", state: view(doc, t) });
+      }
       try {
         if (beginRound(doc, p.data.consent, t) && !(await save(doc, res))) return;
       } catch (e) {
@@ -269,6 +274,7 @@ export function makeInterviewController({
         const error = doc.status === ABANDONED ? "interview_abandoned" : doc.status === COMPLETED ? "already_completed" : "mcq_not_passed";
         return res.status(409).json({ error, state: view(doc, t) });
       }
+      if (requireScreenShare && !doc.consent?.choices?.screenCapture) return res.status(409).json({ error: "screen_share_required", state: view(doc, t) });
       const other = await Interview.findOne({ candidate: req.auth.userId, status: VOICE_IN_PROGRESS });
       if (other) return res.status(409).json({ error: "interview_in_progress", interviewId: String(other._id) });
 

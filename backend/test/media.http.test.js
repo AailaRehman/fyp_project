@@ -27,7 +27,7 @@ let server, base, cand, other, rec;
 const makeServer = (extra = {}) =>
   createApp({
     userModel: users, interviewModel: fake.interviews, recordingModel: fake.recordings, aiClient: fake.ai, storage,
-    now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, shuffleOptions: false, requireReferencePhoto: false, ...extra,
+    now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, shuffleOptions: false, requireReferencePhoto: false, requireScreenShare: false, ...extra,
   }).listen(0);
 
 const call = async (method, p, token, body, headers = {}) => {

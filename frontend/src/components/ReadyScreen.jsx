@@ -36,7 +36,8 @@ export default function ReadyScreen({ state, media, gaze, audio, env, onStarted 
   const urlRef = useRef(null);
 
   const screenOn = screen.status === "on" && screenCheck === "ok";
-  const text = consentSections({ mode: state.mode, retentionDays: state.retentionDays, screenOn });
+  const screenRequired = state.requireScreenShare !== false; // required unless the server says otherwise
+  const text = consentSections({ mode: state.mode, retentionDays: state.retentionDays, screenOn, screenRequired });
   const cameraOn = camera.status === "on" && !!camera.stream;
   const ready = readiness({
     consentTicked: ticked,
@@ -46,6 +47,8 @@ export default function ReadyScreen({ state, media, gaze, audio, env, onStarted 
     photoDone: photo.status === "done",
     photoRequired: state.requireReferencePhoto !== false,
     screenStatus: screen.status,
+    screenRequired,
+    screenOn,
   });
 
   // Prove that a screenshot can really be taken from the share, so the consent never promises one that will fail.
@@ -141,10 +144,14 @@ export default function ReadyScreen({ state, media, gaze, audio, env, onStarted 
             {camera.status === "ended" && <p role="alert" className="text-danger">Your camera turned off. <button onClick={camera.start} className="underline">Turn it on again</button></p>}
           </Step>
 
-          <Step n={3} title="Share your screen (optional)" done={screenOn}>
-            <p className="text-muted">If you share your whole screen, a single screenshot is taken whenever something is noticed. It is never a screen recording. You can skip this.</p>
+          <Step n={3} title={screenRequired ? "Share your whole screen (required)" : "Share your screen (optional)"} done={screenOn}>
+            <p className="text-muted">
+              A single screenshot is taken whenever something is noticed. It is never a screen recording.{screenRequired ? " Sharing is required for this interview." : " You can skip this."}
+            </p>
             {screen.status === "unsupported" ? (
-              <p className="text-muted">Screen sharing is not available in this browser or device. You can continue without it.</p>
+              <p role="alert" className={screenRequired ? "text-danger" : "text-muted"} data-testid="screen-unsupported">
+                Screen sharing is not available in this browser or device.{screenRequired ? " This interview needs it: please use Chrome or Edge on a computer." : " You can continue without it."}
+              </p>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
                 {!screenOn && (
@@ -153,15 +160,15 @@ export default function ReadyScreen({ state, media, gaze, audio, env, onStarted 
                   </button>
                 )}
                 {screen.status === "on" && <button onClick={screen.stop} className={secondaryBtn}>Stop sharing</button>}
-                {screen.status === "wrong_surface" && <button onClick={screen.stop} className="text-sm underline">Continue without sharing</button>}
+                {screen.status === "wrong_surface" && !screenRequired && <button onClick={screen.stop} className="text-sm underline">Continue without sharing</button>}
               </div>
             )}
-            {screen.status === "wrong_surface" && <p role="alert" data-testid="screen-wrong" className="text-danger">You shared a window or a tab. Please share your <strong>entire screen</strong>, or continue without sharing.</p>}
+            {screen.status === "wrong_surface" && <p role="alert" data-testid="screen-wrong" className="text-danger">You shared a window or a tab. Please share your <strong>entire screen</strong>{screenRequired ? "." : ", or continue without sharing."}</p>}
             {screen.status === "on" && screenCheck === "ok" && <p className="text-muted" data-testid="screen-ok">Screen sharing works.{screen.verified ? "" : " Your browser did not say whether this is the whole screen, so please make sure it is."}</p>}
             {screen.status === "on" && screenCheck === "failed" && <p role="alert" className="text-danger">Sharing started, but a screenshot could not be taken, so screen pictures will not be taken. <button onClick={screen.start} className="underline">Try again</button></p>}
-            {screen.status === "ended" && <p role="alert" className="text-danger">Screen sharing stopped. You can share again or continue without it.</p>}
-            {screen.status === "denied" && <p className="text-muted">Screen sharing was not allowed. You can continue without it.</p>}
-            {screen.status === "error" && <p className="text-muted">Screen sharing could not start. You can continue without it.</p>}
+            {screen.status === "ended" && <p role="alert" className="text-danger">Screen sharing stopped. {screenRequired ? "Please share again." : "You can share again or continue without it."}</p>}
+            {screen.status === "denied" && <p role="alert" className={screenRequired ? "text-danger" : "text-muted"}>Screen sharing was not allowed.{screenRequired ? " It is required: click the button again and choose \"Entire screen\"." : " You can continue without it."}</p>}
+            {screen.status === "error" && <p role="alert" className={screenRequired ? "text-danger" : "text-muted"}>Screen sharing could not start.{screenRequired ? " Please try again." : " You can continue without it."}</p>}
           </Step>
 
           <Step n={4} title="Reference photo" done={photo.status === "done"}>

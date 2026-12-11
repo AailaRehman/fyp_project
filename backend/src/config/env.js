@@ -20,6 +20,8 @@ const schema = z.object({
   STORAGE_DRIVER: z.enum(["local", "cloudinary"]).default("local"),
   UPLOADS_DIR: z.string().min(1).default("uploads"), // relative to backend/ (git-ignored)
   MAX_RECORDING_MB: z.coerce.number().int().min(1).max(1000).default(200), // per phase
+  // Screen sharing (whole screen) is required before the multiple-choice round. Set false only for development.
+  REQUIRE_SCREEN_SHARE: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   REQUIRE_REFERENCE_PHOTO: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
 });
 

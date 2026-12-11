@@ -98,7 +98,7 @@ const cover = (t, id, body) => call("POST", `/api/interview/${id}/coverage`, t, 
 const finish = async (t, id) => { advance(1000); await call("GET", `/api/interview/${id}`, t); };
 
 before(async () => {
-  server = createApp({ userModel: users, interviewModel: fake.interviews, aiClient: fake.ai, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, shuffleOptions: false, requireReferencePhoto: false }).listen(0);
+  server = createApp({ userModel: users, interviewModel: fake.interviews, aiClient: fake.ai, now: () => new Date(nowMs), startLimit: 1000, voiceQuestions: 3, idleMinutes: 30, shuffleOptions: false, requireReferencePhoto: false, requireScreenShare: false }).listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
   cand = await register("cand", "candidate");
   other = await register("other", "candidate");

@@ -9,6 +9,7 @@ import IntegrityBanner from "../components/IntegrityBanner.jsx";
 import CameraPreview from "../components/CameraPreview.jsx";
 import RecordingBadge from "../components/RecordingBadge.jsx";
 import FullscreenBanner from "../components/FullscreenBanner.jsx";
+import ScreenShareBanner from "../components/ScreenShareBanner.jsx";
 import GazeStatus from "../components/GazeStatus.jsx";
 import EvidenceView from "../components/EvidenceView.jsx";
 
@@ -176,6 +177,7 @@ export default function McqInterview() {
       <p className="sr-only" aria-live="polite">{secs === 10 ? "10 seconds left" : secs === 5 ? "5 seconds left" : ""}</p>
       <IntegrityBanner {...integrity} />
       <FullscreenBanner env={env} active={!!state.current} />
+      <ScreenShareBanner media={media} required={state.requireScreenShare !== false} active={!!state.current} />
       <div className="mt-4 flex items-center gap-3">
         <CameraPreview stream={media.camera.stream} status={media.camera.status} className="w-28 shrink-0" />
         <div>

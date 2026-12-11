@@ -37,6 +37,20 @@ test("the screen share is optional, but a half-done one blocks Start", () => {
   assert.deepEqual(readiness({ ...ok, screenStatus: "asking" }).missing, ["screen_asking"]);
 });
 
+test("when sharing is required, Start also needs a working share", () => {
+  const need = { ...ok, screenRequired: true };
+  assert.deepEqual(readiness(need).missing, ["screen_required"]);
+  assert.deepEqual(readiness({ ...need, screenStatus: "idle" }).missing, ["screen_required"]);
+  assert.deepEqual(readiness({ ...need, screenStatus: "denied" }).missing, ["screen_required"]); // refusing is not a way around it
+  assert.deepEqual(readiness({ ...need, screenStatus: "unsupported" }).missing, ["screen_required"]); // a phone cannot start the interview
+  assert.deepEqual(readiness({ ...need, screenStatus: "ended" }).missing, ["screen_required"]);
+  assert.deepEqual(readiness({ ...need, screenStatus: "on", screenOn: false }).missing, ["screen_required"]); // sharing started but the test screenshot failed
+  assert.deepEqual(readiness({ ...need, screenStatus: "wrong_surface" }).missing, ["screen_surface"]); // one message, not two
+  assert.deepEqual(readiness({ ...need, screenStatus: "asking" }).missing, ["screen_asking"]);
+  assert.deepEqual(readiness({ ...need, screenStatus: "on", screenOn: true }), { ready: true, missing: [], messages: [] });
+  assert.match(readiness(need).messages[0], /required/);
+});
+
 test("every missing item has a message, in the order shown", () => {
   const r = readiness({ consentTicked: false, cameraOn: false, photoDone: false });
   assert.deepEqual(r.missing, ["consent", "camera", "photo"]);

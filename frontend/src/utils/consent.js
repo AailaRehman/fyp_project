@@ -22,14 +22,14 @@ export const RULES = [
   "Copy, cut, paste and right-click are switched off.",
 ];
 
-export function consentSections({ mode = "practice", retentionDays = 30, screenOn = false } = {}) {
+export function consentSections({ mode = "practice", retentionDays = 30, screenOn = false, screenRequired = false } = {}) {
   const days = retentionDays === 1 ? "1 day" : `${retentionDays} days`;
   return {
     recorded: [
       "Video, with sound, from your camera and microphone, during the multiple-choice round and the voice interview.",
       "Camera pictures, taken at the moment something is noticed.",
       screenOn
-        ? "Screen pictures (single screenshots, not a screen recording), taken at the same moments, because you chose to share your screen."
+        ? `Screen pictures (single screenshots, not a screen recording), taken at the same moments, because you ${screenRequired ? "share your screen, which is required for this interview" : "chose to share your screen"}.`
         : "Screen pictures are NOT taken: you have not shared your screen.",
       "Automatic checks in your browser: leaving the page or window, copy, cut, paste and right-click, whether your face is in view, and where you look.",
       "A look at the camera picture in your browser for a phone, a laptop, a book or another person in view, and for a camera that is covered or frozen. Nothing is sent anywhere for this: it runs on your computer.",
