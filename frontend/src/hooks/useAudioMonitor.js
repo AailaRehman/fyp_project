@@ -90,5 +90,6 @@ export function useAudioMonitor(stream, { phase, active, onEvent, mouthVerdict, 
     [monitor, status]
   );
 
-  return { status, level, muted, speaking, calibrate, snapshot, coverage };
+  const debug = useCallback(() => monitor.debug(), [monitor]);
+  return { status, level, muted, speaking, calibrate, snapshot, coverage, debug };
 }

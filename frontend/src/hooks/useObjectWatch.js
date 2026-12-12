@@ -7,6 +7,7 @@ import { COCO_LABELS, OBJECT_CONFIG, ObjectMonitor, summarizeDetections } from "
    results show that this was NOT checked. status: idle | loading | on | unavailable */
 export function useObjectWatch(stream, { onEvent } = {}) {
   const [status, setStatus] = useState("idle");
+  const [error, setError] = useState(""); // why the check is unavailable, in words
   const monitor = useRef(new ObjectMonitor()).current;
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
@@ -39,10 +40,11 @@ export function useObjectWatch(stream, { onEvent } = {}) {
             const result = detector.detectForVideo(video, performance.now());
             monitor.ingest(summarizeDetections(result, video.videoWidth, video.videoHeight), performance.now());
             failures = 0;
-          } catch {
+          } catch (e) {
             monitor.ingest(null, performance.now());
             if (++failures >= 3) {
               clearInterval(timer);
+              setError(String(e?.message ?? e).slice(0, 200));
               setStatus("unavailable");
             }
           }
@@ -50,7 +52,11 @@ export function useObjectWatch(stream, { onEvent } = {}) {
         timer = setInterval(check, OBJECT_CONFIG.checkMs);
         setTimeout(check, 1500);
       })
-      .catch(() => !stopped && setStatus("unavailable"));
+      .catch((e) => {
+        if (stopped) return;
+        setError(String(e?.message ?? e).slice(0, 200));
+        setStatus("unavailable");
+      });
     return () => {
       stopped = true;
       clearInterval(timer);
@@ -64,5 +70,5 @@ export function useObjectWatch(stream, { onEvent } = {}) {
   const snapshot = useCallback(() => ({ ...monitor.stats }), [monitor]);
   /** Looks made since `since` (a copy of the stats taken when the round began). */
   const looksSince = useCallback((since) => monitor.stats.checks - since.checks, [monitor]);
-  return { status, snapshot, looksSince };
+  return { status, error, snapshot, looksSince };
 }

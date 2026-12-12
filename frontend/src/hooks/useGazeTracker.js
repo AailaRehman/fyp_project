@@ -7,6 +7,7 @@ import { getFaceLandmarker } from "../utils/mediapipe.js";
    status: idle | loading | on | unavailable */
 export function useGazeTracker(stream, { onEvent } = {}) {
   const [status, setStatus] = useState("idle");
+  const [error, setError] = useState("");
   const statusRef = useRef("idle");
   const reasonRef = useRef("");
   const monitor = useRef(new GazeMonitor()).current;
@@ -21,6 +22,7 @@ export function useGazeTracker(stream, { onEvent } = {}) {
   const update = (s, reason = "") => {
     statusRef.current = s;
     reasonRef.current = reason;
+    setError(reason);
     setStatus(s);
   };
 
@@ -85,7 +87,7 @@ export function useGazeTracker(stream, { onEvent } = {}) {
         setTimeout(check, 800); // first look early, so the ready screen can learn how the candidate sits
         timer = setInterval(check, SAMPLE_MS);
       } catch (e) {
-        if (!stopped) update("unavailable", e?.message === "timeout" ? "timeout" : "load_failed");
+        if (!stopped) update("unavailable", e?.message === "timeout" ? "timeout" : String(e?.message ?? "load_failed").slice(0, 200));
       }
     })();
 
@@ -128,5 +130,5 @@ export function useGazeTracker(stream, { onEvent } = {}) {
     }
   }, []);
 
-  return { status, startQuestion, calibrate, drain, mouthVerdict, fastMouth };
+  return { status, error, startQuestion, calibrate, drain, mouthVerdict, fastMouth };
 }

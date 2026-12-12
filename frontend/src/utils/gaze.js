@@ -91,6 +91,22 @@ export function classify(f, base = ZERO, cfg = CONFIG) {
   return hasData && !blinking ? "on_screen" : "unknown";
 }
 
+/** Why classify() says what it says, with the numbers: used by the diagnostics page so the limits can be tuned on real faces. */
+export function explainClassify(f, base = ZERO, cfg = CONFIG) {
+  const state = classify(f, base, cfg);
+  if (!f || f.faces !== 1) return { state, rows: [] };
+  const row = (name, value, from, limit, unit) => ({
+    name, unit, value: value === null || value === undefined ? null : value, from, limit,
+    off: value !== null && value !== undefined && Math.abs(value - from) > limit,
+    delta: value === null || value === undefined ? null : value - from,
+  });
+  return {
+    state,
+    blinking: f.blink > cfg.blink,
+    rows: [row("Head turn (yaw)", f.yaw, base.yaw, cfg.yawDeg, "deg"), row("Head tilt (pitch)", f.pitch, base.pitch, cfg.pitchDeg, "deg"), row("Eyes left/right", f.h, base.h, cfg.eyeH, ""), row("Eyes up/down", f.v, base.v, cfg.eyeV, "")],
+  };
+}
+
 /** Turns a stream of checks into events: looking away, no face in view, or more than one face in view.
     A single check is never enough, so a glance, a blink or one bad frame does not count. */
 export class GazeMonitor {

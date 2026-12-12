@@ -55,24 +55,29 @@ export function getFaceLandmarker() {
   return loading;
 }
 
+/** A new object detector. labels = undefined asks for every label (the diagnostics page wants to see everything). */
+export function createObjectDetector({ labels, scoreThreshold = 0.25, maxResults = 10 } = {}) {
+  return withTimeout(
+    (async () => {
+      const { vision, fileset } = await loadVision();
+      return vision.ObjectDetector.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: "CPU" },
+        runningMode: "VIDEO",
+        scoreThreshold, // lower than our own limits (utils/objects.js), which decide per kind
+        maxResults,
+        ...(labels && { categoryAllowlist: labels }),
+      });
+    })(),
+    LOAD_TIMEOUT_MS
+  );
+}
+
 let objectLoading = null;
 
 /** Resolves to an object detector (phone, laptop, book, person), or rejects. Only loads once per page. */
 export function getObjectDetector(labels) {
   if (!objectLoading) {
-    objectLoading = withTimeout(
-      (async () => {
-        const { vision, fileset } = await loadVision();
-        return vision.ObjectDetector.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: "CPU" },
-          runningMode: "VIDEO",
-          scoreThreshold: 0.4, // lower than our own limits (utils/objects.js), which decide per kind
-          maxResults: 10,
-          categoryAllowlist: labels, // only the wanted labels are asked for
-        });
-      })(),
-      LOAD_TIMEOUT_MS
-    ).catch((e) => {
+    objectLoading = createObjectDetector({ labels, scoreThreshold: 0.25 }).catch((e) => {
       objectLoading = null;
       throw e;
     });

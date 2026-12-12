@@ -5,11 +5,13 @@
    to look at. The numbers in OBJECT_CONFIG are untuned starting values. */
 
 export const OBJECT_CONFIG = Object.freeze({
-  checkMs: 3000, // one look every 3 seconds
+  checkMs: 2000, // one look every 2 seconds
   confirmChecks: 2, // this many looks in a row before it is an event
   cooldownMs: 20000, // after an event the same kind is held back this long
-  minScore: Object.freeze({ phone: 0.55, person: 0.6, laptop: 0.6, book: 0.6 }),
-  personMinArea: 0.02, // a person must cover at least this share of the picture (tiny figures far behind are ignored)
+  // Low on purpose: the small model (EfficientDet-Lite0) gives modest scores to small or partly visible things. A wrong
+  // alarm is only a note for a person with a picture; a missed phone is worse. Use the diagnostics page to see real scores.
+  minScore: Object.freeze({ phone: 0.35, person: 0.45, laptop: 0.45, book: 0.5 }),
+  personMinArea: 0.01, // a person must cover at least this share of the picture (tiny figures far behind are ignored)
 });
 
 export const COCO_KIND = Object.freeze({ "cell phone": "phone", person: "person", laptop: "laptop", book: "book" });

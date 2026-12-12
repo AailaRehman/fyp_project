@@ -10,7 +10,7 @@ import CameraPreview from "../components/CameraPreview.jsx";
 import RecordingBadge from "../components/RecordingBadge.jsx";
 import FullscreenBanner from "../components/FullscreenBanner.jsx";
 import ScreenShareBanner from "../components/ScreenShareBanner.jsx";
-import GazeStatus from "../components/GazeStatus.jsx";
+import ChecksStatus from "../components/ChecksStatus.jsx";
 import EvidenceView from "../components/EvidenceView.jsx";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -52,7 +52,7 @@ export default function McqInterview() {
 
   // Recording, face check and rule-break watch, only while a question is on screen. The server counts and records;
   // every event gets a camera picture (and a screenshot if the screen is shared) taken at that moment.
-  const { gaze, integrity, recorder, audio, env } = useInterviewWatch({
+  const { gaze, integrity, recorder, audio, env, objects, health } = useInterviewWatch({
     id,
     phase: "mcq",
     active: !!state?.current,
@@ -152,7 +152,7 @@ export default function McqInterview() {
   }
 
   // Ready screen first: consent, camera, reference photo. The server starts the clock when Start is pressed.
-  if (state.ready) return <ReadyScreen state={state} media={media} gaze={gaze} audio={audio} env={env} onStarted={apply} />;
+  if (state.ready) return <ReadyScreen state={state} media={media} gaze={gaze} audio={audio} env={env} objects={objects} health={health} onStarted={apply} />;
 
   if (state.result) return <Result state={state} />;
 
@@ -182,7 +182,7 @@ export default function McqInterview() {
         <CameraPreview stream={media.camera.stream} status={media.camera.status} className="w-28 shrink-0" />
         <div>
           <RecordingBadge recorder={recorder} />
-          <GazeStatus status={gaze.status} />
+          <ChecksStatus gaze={gaze} objects={objects} health={health} audio={audio} />
         </div>
       </div>
 

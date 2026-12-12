@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, apiUpload, errorMessage } from "../utils/api.js";
 import { primaryBtn } from "./AuthForm.jsx";
 import CameraPreview from "./CameraPreview.jsx";
-import GazeStatus from "./GazeStatus.jsx";
+import ChecksStatus from "./ChecksStatus.jsx";
 import { RULES, consentBody, consentMatches, consentSections } from "../utils/consent.js";
 import { readiness } from "../utils/capture.js";
 import { snapshotFromStream } from "../utils/frames.js";
@@ -26,7 +26,7 @@ function Step({ n, title, done, children }) {
 
 /* The ready screen before the multiple-choice round: consent and rules, camera and microphone, optional screen
    share, reference photo, then Start. The server starts the clock only when Start is pressed. */
-export default function ReadyScreen({ state, media, gaze, audio, env, onStarted }) {
+export default function ReadyScreen({ state, media, gaze, audio, env, objects, health, onStarted }) {
   const { camera, screen } = media;
   const [ticked, setTicked] = useState(false);
   const [photo, setPhoto] = useState({ status: state.referencePhoto ? "done" : "idle", url: null });
@@ -200,7 +200,7 @@ export default function ReadyScreen({ state, media, gaze, audio, env, onStarted 
 
         <div className="md:sticky md:top-6 md:self-start">
           <CameraPreview stream={camera.stream} status={camera.status} />
-          <GazeStatus status={gaze.status} />
+          <ChecksStatus gaze={gaze} objects={objects} health={health} audio={audio} />
         </div>
       </div>
     </main>

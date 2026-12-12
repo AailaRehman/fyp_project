@@ -4,7 +4,7 @@ import { api, errorMessage } from "../utils/api.js";
 import { primaryBtn } from "../components/AuthForm.jsx";
 import CameraPreview from "../components/CameraPreview.jsx";
 import { useMedia } from "../context/MediaContext.jsx";
-import GazeStatus from "../components/GazeStatus.jsx";
+import ChecksStatus from "../components/ChecksStatus.jsx";
 import { useSpeechAnswer } from "../hooks/useSpeechAnswer.js";
 import { useInterviewWatch } from "../hooks/useInterviewWatch.js";
 import RecordingBadge from "../components/RecordingBadge.jsx";
@@ -145,7 +145,7 @@ export default function VoiceInterview() {
 
   // Recording, face check and rule-break watch: only while the interview is running (not on the ready screen, where
   // permission prompts appear). Every event gets a camera picture, and a screenshot if the screen is shared.
-  const { gaze, integrity, recorder, audio, env } = useInterviewWatch({
+  const { gaze, integrity, recorder, audio, env, objects, health } = useInterviewWatch({
     id,
     phase: "voice",
     active: !gate && !!state?.turn,
@@ -229,7 +229,7 @@ export default function VoiceInterview() {
             </div>
             <div>
               <CameraPreview stream={cam.stream} status={cam.status} />
-              <GazeStatus status={gaze.status} />
+              <ChecksStatus gaze={gaze} objects={objects} health={health} audio={audio} />
             </div>
           </div>
         )}
@@ -307,7 +307,7 @@ export default function VoiceInterview() {
         <div className="order-1 md:order-2">
           <div className="ml-auto w-40 md:ml-0 md:w-auto md:sticky md:top-20">
             <CameraPreview stream={cam.stream} status={cam.status} />
-            <GazeStatus status={gaze.status} />
+            <ChecksStatus gaze={gaze} objects={objects} health={health} audio={audio} />
             <RecordingBadge recorder={recorder} />
           </div>
         </div>

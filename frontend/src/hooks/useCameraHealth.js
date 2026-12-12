@@ -55,5 +55,5 @@ export function useCameraHealth(stream, { onEvent } = {}) {
 
   const snapshot = useCallback(() => ({ ...monitor.stats }), [monitor]);
   const looksSince = useCallback((since) => monitor.stats.checks - since.checks, [monitor]);
-  return { status, snapshot, looksSince };
+  return { status, error: "", snapshot, looksSince };
 }

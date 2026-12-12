@@ -11,9 +11,9 @@ const sum = (...d) => summarizeDetections({ detections: d }, W, H);
 test("only the four wanted things are counted, above their minimum score", () => {
   assert.deepEqual(COCO_LABELS.sort(), ["book", "cell phone", "laptop", "person"]);
   assert.deepEqual(sum(det("cell phone", 0.9), det("laptop", 0.7), det("book", 0.8), det("person", 0.9, 300, 300)), { phone: 1, person: 1, laptop: 1, book: 1 });
-  assert.deepEqual(sum(det("cell phone", 0.5)), { phone: 0, person: 0, laptop: 0, book: 0 }); // under 0.55
-  assert.deepEqual(sum(det("cell phone", 0.55)), { phone: 1, person: 0, laptop: 0, book: 0 }); // exactly at the limit counts
-  assert.deepEqual(sum(det("laptop", 0.59), det("book", 0.59)), { phone: 0, person: 0, laptop: 0, book: 0 });
+  assert.deepEqual(sum(det("cell phone", 0.3)), { phone: 0, person: 0, laptop: 0, book: 0 }); // under 0.35
+  assert.deepEqual(sum(det("cell phone", 0.35)), { phone: 1, person: 0, laptop: 0, book: 0 }); // exactly at the limit counts
+  assert.deepEqual(sum(det("laptop", 0.44), det("book", 0.49)), { phone: 0, person: 0, laptop: 0, book: 0 });
   assert.deepEqual(sum(det("cup", 0.99), det("chair", 0.99), det("tv", 0.99)), { phone: 0, person: 0, laptop: 0, book: 0 }); // other things are ignored
   assert.deepEqual(summarizeDetections(undefined, W, H), { phone: 0, person: 0, laptop: 0, book: 0 });
   assert.deepEqual(summarizeDetections({ detections: [{}] }, W, H), { phone: 0, person: 0, laptop: 0, book: 0 });

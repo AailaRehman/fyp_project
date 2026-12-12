@@ -69,6 +69,7 @@ export class SpeechMonitor {
     this.lastAnnounced = { episode: null, burst: null };
     this.suppressedUntil = 0;
     this.recent = []; // loudness of the last few frames
+    this.last = { rms: 0, bandRatio: 0, voiced: false }; // the latest look, for the diagnostics page
     this.stats = { frames: 0, nonZero: 0, suppressed: 0 };
     // Optional callbacks.
     this.onActive = null; // (true | false): speech started or stopped
@@ -177,7 +178,13 @@ export class SpeechMonitor {
       }
       if (this.quietRun >= c.exitFrames) this._stop();
     }
+    this.last = { rms: frame.rms, bandRatio: frame.bandRatio, voiced };
     return { voiced, active: this.active, suppressed: false };
+  }
+
+  /** Numbers for the diagnostics page. */
+  debug() {
+    return { ...this.last, floor: this.floor, threshold: this.threshold(), variation: this._variation(), active: this.active, minVariation: this.cfg.modulationMin, minBand: this.cfg.speechBandMin };
   }
 
   /** How much was really listened to. "unavailable" when the microphone gave silence all the time (muted or broken).

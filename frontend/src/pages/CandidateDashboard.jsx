@@ -102,6 +102,9 @@ export default function CandidateDashboard() {
           <p className="text-sm text-muted">
             During an interview your camera and microphone are recorded, and you are asked to turn them on first. {ruleText(limit)} Right-click is turned off.
           </p>
+          <p className="text-sm text-muted">
+            Not sure your camera or the automatic checks work? <Link to="/diagnostics" className="text-brand underline">Check your setup</Link> shows what they see, with the real numbers.
+          </p>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <button disabled={busy} className={primaryBtn + " sm:w-auto sm:px-6"}>{busy ? "Preparing questions..." : "Start"}</button>
         </form>
