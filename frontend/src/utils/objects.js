@@ -49,6 +49,16 @@ export class ObjectMonitor {
     this.onConfirm = null; // ({ type, startedAt, at }) once per spell, at the look that makes it an event
   }
 
+  /** A round has just started. Whatever is already in view counts from now: it is announced again at the next look (it may have
+      been announced while nobody was being interviewed yet, which is not recorded). */
+  rearm(t) {
+    for (const kind of Object.keys(this.streak)) {
+      this.announced[kind] = false;
+      delete this.lastEvent[kind];
+      if (this.streak[kind] > 0) this.first[kind] = t;
+    }
+  }
+
   /** summary = result of summarizeDetections, or null when this look failed (model error). A failed look says nothing either way. */
   ingest(summary, t) {
     if (!summary) {

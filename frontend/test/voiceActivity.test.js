@@ -257,3 +257,12 @@ test("coverage of one round only counts that round", () => {
   feed(muted, { rms: 0, bandRatio: 0 }, 50, 1000); // the microphone went silent during the round
   assert.deepEqual(muted.coverage(base), { status: "unavailable", samples: 0 });
 });
+
+test("speech that began before the round must not hide speech during it", () => {
+  const { m, log } = watch();
+  feed(m, speech(), 40, 1000); // talking on the ready screen: an episode is announced
+  assert.equal(log.episodes.length, 1);
+  m.rearm();
+  feed(m, speech(), 40, 5000); // still talking after Start: counted again
+  assert.equal(log.episodes.length, 2);
+});

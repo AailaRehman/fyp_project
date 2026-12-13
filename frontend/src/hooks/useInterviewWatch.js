@@ -30,7 +30,7 @@ export function useInterviewWatch({ id, phase, active, limit, serverCount, onAut
   );
 
   const reportRef = useRef(null);
-  const gaze = useGazeTracker(media.camera.stream, { onEvent: (e) => reportRef.current?.(e.type, { agoMs: e.agoMs }) });
+  const gaze = useGazeTracker(media.camera.stream, { onEvent: (e) => reportRef.current?.(e.type, { agoMs: e.agoMs }), profile: media.gazeProfile });
   const integrity = useIntegrity({ id, active, limit, serverCount, onAutoSubmit, capture });
   reportRef.current = integrity.reportEvent;
 
@@ -54,6 +54,15 @@ export function useInterviewWatch({ id, phase, active, limit, serverCount, onAut
   // noticed" can be told apart from "it was not being looked at".
   const checks = useRef({});
   checks.current = { audio, objects, health };
+  // When the round starts, anything that is ALREADY true (a covered lens, a phone in view, someone talking) counts from now.
+  // Such things were noticed on the ready screen, where nothing is recorded.
+  useEffect(() => {
+    if (!active) return;
+    const c = checks.current;
+    c.objects.rearm();
+    c.health.rearm();
+    c.audio.rearm();
+  }, [active]);
   useEffect(() => {
     if (!active || !id) return undefined;
     const c0 = checks.current;

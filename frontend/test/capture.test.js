@@ -57,3 +57,10 @@ test("every missing item has a message, in the order shown", () => {
   assert.equal(r.messages.length, 3);
   assert.ok(r.messages.every((m) => typeof m === "string" && m.length > 5));
 });
+
+test("calibration of the face check is needed only when the face check is running", () => {
+  assert.deepEqual(readiness({ ...ok, calibrationRequired: true, calibrated: false }).missing, ["calibration"]);
+  assert.equal(readiness({ ...ok, calibrationRequired: true, calibrated: true }).ready, true);
+  assert.equal(readiness({ ...ok, calibrationRequired: false, calibrated: false }).ready, true); // face model not available: nothing to calibrate
+  assert.match(readiness({ ...ok, calibrationRequired: true }).messages[0], /five dots/);
+});

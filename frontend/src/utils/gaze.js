@@ -91,6 +91,50 @@ export function classify(f, base = ZERO, cfg = CONFIG) {
   return hasData && !blinking ? "on_screen" : "unknown";
 }
 
+// ---------- personal calibration ----------
+export const CALIBRATION_TARGETS = ["center", "left", "right", "up", "down"];
+const PROFILE_MARGIN = { yaw: 6, pitch: 6, h: 0.08, v: 0.08 }; // extra room beyond the furthest point of the screen
+const PROFILE_MIN = { yaw: 12, pitch: 10, h: 0.18, v: 0.18 }; // never stricter than this, so ordinary movement is not flagged
+const SPREAD_FACTOR = 1.35;
+const medianOf = (xs) => {
+  const a = xs.filter(Number.isFinite).sort((x, y) => x - y);
+  if (a.length === 0) return null;
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+};
+
+/** Personal limits from what the candidate's head and eyes did while looking at the centre and the four edges of the
+    screen. samples = { center: [features...], left: [...], right: [...], up: [...], down: [...] } (features as from
+    featuresFromResult). "Away" then means: clearly beyond the furthest point of the candidate's own screen. The limits
+    never exceed the default ones and never go below a minimum. Returns { ok: false, reason } when the data is not enough. */
+export function buildProfile(samples, cfg = CONFIG) {
+  const valid = {};
+  for (const t of CALIBRATION_TARGETS) valid[t] = (samples?.[t] ?? []).filter((f) => f && f.faces === 1);
+  if (valid.center.length < 4) return { ok: false, reason: "not_enough_center" };
+  const others = CALIBRATION_TARGETS.filter((t) => t !== "center" && valid[t].length >= 2);
+  if (others.length < 3) return { ok: false, reason: "not_enough_targets" };
+
+  const baseline = {};
+  const limit = {};
+  const ceiling = { yaw: cfg.yawDeg, pitch: cfg.pitchDeg, h: cfg.eyeH, v: cfg.eyeV };
+  for (const m of ["yaw", "pitch", "h", "v"]) {
+    const c = medianOf(valid.center.map((f) => f[m]));
+    if (c === null) {
+      baseline[m] = 0;
+      limit[m] = ceiling[m]; // this measure had no data (for example the eyes): keep the default limit
+      continue;
+    }
+    baseline[m] = c;
+    let spread = 0;
+    for (const t of ["center", ...others]) {
+      const med = medianOf(valid[t].map((f) => f[m]));
+      if (med !== null) spread = Math.max(spread, Math.abs(med - c));
+    }
+    limit[m] = Math.min(ceiling[m], Math.max(PROFILE_MIN[m], spread * SPREAD_FACTOR + PROFILE_MARGIN[m]));
+  }
+  return { ok: true, baseline, limits: { yawDeg: limit.yaw, pitchDeg: limit.pitch, eyeH: limit.h, eyeV: limit.v }, usedTargets: ["center", ...others] };
+}
+
 /** Why classify() says what it says, with the numbers: used by the diagnostics page so the limits can be tuned on real faces. */
 export function explainClassify(f, base = ZERO, cfg = CONFIG) {
   const state = classify(f, base, cfg);
@@ -179,7 +223,20 @@ export class GazeMonitor {
 
   /** Learns what "looking at the screen" looks like for this person, from the last few normal checks.
       Returns false if there were not enough, or if they were too extreme to be a normal posture. */
+  /** Use the limits of a personal calibration (see buildProfile). The automatic "how do I sit" calibration is then not used. */
+  setProfile(profile) {
+    if (profile?.ok) {
+      this.profile = profile;
+      this.baseline = { ...profile.baseline };
+      this.cfg = { ...CONFIG, ...profile.limits };
+    } else {
+      this.profile = null;
+      this.cfg = CONFIG;
+    }
+  }
+
   calibrate() {
+    if (this.profile) return true; // the personal calibration is better than a guess from the last few looks
     const lim = this.cfg.baselineLimit;
     const within = (v, l) => v === null || v === undefined || Math.abs(v) <= l;
     const ok = this.recent.filter((f) => within(f.yaw, lim.yaw) && within(f.pitch, lim.pitch) && within(f.h, lim.h) && within(f.v, lim.v));

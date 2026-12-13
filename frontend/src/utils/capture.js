@@ -28,12 +28,13 @@ const MISSING_TEXT = {
   screen_surface: "Share your whole screen, or stop sharing.",
   screen_asking: "Finish choosing what to share.",
   screen_required: "Share your whole screen. It is required for this interview.",
+  calibration: "Calibrate the face check: look at five dots (about 10 seconds).",
 };
 
 /** What is still missing before Start can be pressed. When screenRequired is true (the default setting of the server) the
     whole screen must be shared and a test screenshot must have worked (screenOn). When it is not required, a half-done
     share still blocks Start so the candidate does not believe it is working when it is not. */
-export function readiness({ consentTicked, versionOk = true, cameraOn, hasAudio = true, photoDone, photoRequired = true, screenStatus = "idle", screenRequired = false, screenOn = false }) {
+export function readiness({ consentTicked, versionOk = true, cameraOn, hasAudio = true, photoDone, photoRequired = true, screenStatus = "idle", screenRequired = false, screenOn = false, calibrationRequired = false, calibrated = false }) {
   const missing = [];
   if (!versionOk) missing.push("version");
   if (!consentTicked) missing.push("consent");
@@ -43,5 +44,6 @@ export function readiness({ consentTicked, versionOk = true, cameraOn, hasAudio 
   if (screenStatus === "wrong_surface") missing.push("screen_surface");
   if (screenStatus === "asking") missing.push("screen_asking");
   if (screenRequired && !screenOn && screenStatus !== "wrong_surface" && screenStatus !== "asking") missing.push("screen_required");
+  if (calibrationRequired && !calibrated) missing.push("calibration");
   return { ready: missing.length === 0, missing, messages: missing.map((m) => MISSING_TEXT[m]) };
 }

@@ -84,3 +84,21 @@ test("coverage: made looks against expected looks", () => {
   assert.equal(percentOf({ samples: 0, expected: 0 }), null);
   assert.equal(percentOf(undefined), null);
 });
+
+test("something already in view when the round starts is announced at the next look (it was ignored before the round)", () => {
+  const m = new ObjectMonitor();
+  const events = [];
+  m.onConfirm = (e) => events.push(e);
+  m.ingest(S({ phone: 1 }), 1000);
+  m.ingest(S({ phone: 1 }), 3000); // announced here, but the round has not started: the page drops it
+  assert.equal(events.length, 1);
+  m.ingest(S({ phone: 1 }), 5000);
+  assert.equal(events.length, 1); // without rearm it would never be announced again
+  m.rearm(5500);
+  m.ingest(S({ phone: 1 }), 7000);
+  assert.deepEqual(events[1], { type: "phone_visible", startedAt: 5500, at: 7000 }); // counts from the start of the round
+  m.rearm(7500); // a round start when nothing is in view changes nothing
+  m.ingest(S(), 9000);
+  m.ingest(S({ phone: 1 }), 11000);
+  assert.equal(events.length, 2);
+});

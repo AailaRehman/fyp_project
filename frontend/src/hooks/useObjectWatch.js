@@ -70,5 +70,6 @@ export function useObjectWatch(stream, { onEvent } = {}) {
   const snapshot = useCallback(() => ({ ...monitor.stats }), [monitor]);
   /** Looks made since `since` (a copy of the stats taken when the round began). */
   const looksSince = useCallback((since) => monitor.stats.checks - since.checks, [monitor]);
-  return { status, error, snapshot, looksSince };
+  const rearm = useCallback(() => monitor.rearm(performance.now()), [monitor]);
+  return { status, error, snapshot, looksSince, rearm };
 }

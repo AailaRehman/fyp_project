@@ -4,6 +4,7 @@ import { api, apiUpload, errorMessage } from "../utils/api.js";
 import { primaryBtn } from "./AuthForm.jsx";
 import CameraPreview from "./CameraPreview.jsx";
 import ChecksStatus from "./ChecksStatus.jsx";
+import GazeCalibration from "./GazeCalibration.jsx";
 import { RULES, consentBody, consentMatches, consentSections } from "../utils/consent.js";
 import { readiness } from "../utils/capture.js";
 import { snapshotFromStream } from "../utils/frames.js";
@@ -32,6 +33,7 @@ export default function ReadyScreen({ state, media, gaze, audio, env, objects, h
   const [photo, setPhoto] = useState({ status: state.referencePhoto ? "done" : "idle", url: null });
   const [screenCheck, setScreenCheck] = useState(null); // ok | failed: did a test screenshot work?
   const [starting, setStarting] = useState(false);
+  const [calibrating, setCalibrating] = useState(false);
   const [error, setError] = useState("");
   const urlRef = useRef(null);
 
@@ -49,6 +51,8 @@ export default function ReadyScreen({ state, media, gaze, audio, env, objects, h
     screenStatus: screen.status,
     screenRequired,
     screenOn,
+    calibrationRequired: gaze.status === "on", // when the face check cannot run, there is nothing to calibrate
+    calibrated: !!media.gazeProfile,
   });
 
   // Prove that a screenshot can really be taken from the share, so the consent never promises one that will fail.
@@ -97,6 +101,13 @@ export default function ReadyScreen({ state, media, gaze, audio, env, objects, h
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6" data-testid="ready-screen">
+      {calibrating && (
+        <GazeCalibration
+          gaze={gaze}
+          onDone={(p) => { media.setGazeProfile(p); setCalibrating(false); }}
+          onCancel={() => setCalibrating(false)}
+        />
+      )}
       <h1 className="font-display text-3xl font-bold tracking-tight">Before you start</h1>
       <p className="mt-2 text-muted">
         {state.role} ({state.level}) - {state.total} multiple-choice questions, {state.limitSeconds} seconds each. The timer starts only when you press Start below.
@@ -183,7 +194,26 @@ export default function ReadyScreen({ state, media, gaze, audio, env, objects, h
             {!cameraOn && <p className="text-muted">Turn on the camera first.</p>}
           </Step>
 
-          <Step n={5} title="Start" done={false}>
+          <Step n={5} title="Calibrate the face check" done={!!media.gazeProfile}>
+            <p className="text-muted">Look at five dots on the screen (middle, left, right, top, bottom). The face check learns how your head and eyes move when you read your screen, so it does not mistake that for looking away. It takes about 10 seconds.</p>
+            {gaze.status === "unavailable" ? (
+              <p className="text-muted" data-testid="calibration-skipped">The face check is not available on this computer, so this step is skipped.</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <button onClick={() => setCalibrating(true)} disabled={!cameraOn || gaze.status !== "on"} data-testid="calibrate-start" className={secondaryBtn}>
+                  {media.gazeProfile ? "Calibrate again" : gaze.status === "loading" ? "Face model is loading..." : "Start calibration"}
+                </button>
+                {media.gazeProfile && (
+                  <span className="text-muted" data-testid="calibration-done">
+                    Done. Limits for looking away: head turn {Math.round(media.gazeProfile.limits.yawDeg)}°, tilt {Math.round(media.gazeProfile.limits.pitchDeg)}°.
+                  </span>
+                )}
+              </div>
+            )}
+            {!cameraOn && <p className="text-muted">Turn on the camera first.</p>}
+          </Step>
+
+          <Step n={6} title="Start" done={false}>
             <p className="text-muted">Sit the way you will during the test and look at the screen, then press Start. The page goes fullscreen, the first question appears and the timer begins.</p>
             {env?.info.secondMonitor && <p role="note" className="text-signal" data-testid="second-monitor-note">A second screen is connected. Please disconnect it or turn it off. This will be noted in your results.</p>}
             {env?.info.virtualCamera && <p role="note" className="text-signal" data-testid="virtual-camera-note">Your camera looks like virtual camera software ("{env.info.virtualCamera}"). This will be noted in your results.</p>}

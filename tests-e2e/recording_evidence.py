@@ -80,6 +80,12 @@ with sync_playwright() as p:
     expect(pg.get_by_test_id("screen-ok")).to_be_visible()
     pg.get_by_test_id("photo-take").click()
     expect(pg.get_by_role("img", name="Your reference photo")).to_be_visible()
+    expect(pg.get_by_test_id("calibrate-start")).to_be_enabled(timeout=15000)   # the face model must be running first
+    pg.get_by_test_id("calibrate-start").click()
+    expect(pg.get_by_test_id("calibration")).to_be_visible()
+    pg.screenshot(path=f"{SHOTS}/calibration_dots.png")
+    expect(pg.get_by_test_id("calibration-done")).to_be_visible(timeout=30000)
+    expect(pg.get_by_test_id("calibration")).to_have_count(0)
     expect(pg.get_by_test_id("gaze-status")).to_contain_text("on")
     check(True, "ready screen done; the (stand-in) face check is on")
     pg.get_by_test_id("start-button").click()

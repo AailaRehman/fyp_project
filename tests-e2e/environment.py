@@ -104,6 +104,12 @@ with sync_playwright() as p:
     expect(pg.get_by_text("Camera and microphone are on")).to_be_visible()
     pg.get_by_test_id("photo-take").click()
     expect(pg.get_by_role("img", name="Your reference photo")).to_be_visible()
+    expect(pg.get_by_test_id("calibrate-start")).to_be_enabled(timeout=15000)   # the face model must be running first
+    pg.get_by_test_id("calibrate-start").click()
+    expect(pg.get_by_test_id("calibration")).to_be_visible()
+    pass
+    expect(pg.get_by_test_id("calibration-done")).to_be_visible(timeout=30000)
+    expect(pg.get_by_test_id("calibration")).to_have_count(0)
     pg.get_by_test_id("screen-share-start").click()
     expect(pg.get_by_test_id("screen-ok")).to_be_visible()   # sharing is required: Start stays disabled without it
 
@@ -142,9 +148,8 @@ with sync_playwright() as p:
         if e4: check(jpeg_ok(os.path.join(UPLOADS, "interviews", iid, "evidence", f"{e4['seq']}-snapshot.jpg")), "the camera picture of the phone moment is saved")
         # a single look must never be enough
         n_before = len([e for e in row(iid)["events"] if e["type"] == "laptop_visible"])
-        pg.evaluate("window.__show('phone')"); time.sleep(0.2)
         pg.evaluate("window.__objects = { detections: [{ categories: [{ categoryName: 'laptop', score: 0.9 }], boundingBox: { originX: 0, originY: 0, width: 200, height: 200 } }] }")
-        time.sleep(4.2); pg.evaluate("window.__show('none')"); time.sleep(4)
+        time.sleep(1.4); pg.evaluate("window.__show('none')"); time.sleep(6)   # looks are 2 s apart: at most ONE look sees it
         n_after = len([e for e in row(iid)["events"] if e["type"] == "laptop_visible"])
         check(n_after == n_before, f"a laptop seen for less than two looks in a row gives no event ({n_after - n_before} new)")
         time.sleep(4)

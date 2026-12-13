@@ -83,3 +83,14 @@ test("fullscreen: leaving during a round is an exit; leaving otherwise or enteri
   assert.equal(fullscreenChange(false, false, true), null);
   assert.equal(fullscreenChange(true, true, true), null);
 });
+
+test("a covered lens that was already covered when the round starts is announced after the start", () => {
+  const m = new CameraMonitor();
+  const events = [];
+  m.onConfirm = (e) => events.push([e.type, e.startedAt, e.at]);
+  [2000, 4000, 6000, 8000].forEach((t) => m.ingest(frame(4, 0.5), t)); // announced at 6000, before the round
+  assert.equal(events.length, 1);
+  m.rearm(9000);
+  [10000, 12000, 14000].forEach((t) => m.ingest(frame(4, 0.5), t));
+  assert.deepEqual(events[1], ["camera_covered", 9000, 10000]); // reported again at the next look, counted from the start of the round
+});

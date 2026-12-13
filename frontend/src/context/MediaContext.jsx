@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useCamera } from "../hooks/useCamera.js";
 import { useScreenShare } from "../hooks/useScreenShare.js";
@@ -14,11 +14,14 @@ export function MediaProvider({ children }) {
   const listeners = useRef(new Set());
   const screen = useScreenShare({ onStopped: () => listeners.current.forEach((fn) => fn()) });
   const { pathname } = useLocation();
+  // The candidate's personal limits for the face check (from the five-dot calibration). Kept for the whole interview.
+  const [gazeProfile, setGazeProfile] = useState(null);
 
   const stopAll = useCallback(() => {
     camera.stop();
     screen.stop();
     leaveFullscreen(); // the interview is over (or abandoned)
+    setGazeProfile(null);
   }, [camera.stop, screen.stop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Called when the screen share ends after it had started. Returns a function that removes the listener. */
@@ -31,7 +34,7 @@ export function MediaProvider({ children }) {
     if (!pathname.startsWith("/interview/")) stopAll();
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const value = useMemo(() => ({ camera, screen, stopAll, onScreenStopped }), [camera, screen, stopAll, onScreenStopped]);
+  const value = useMemo(() => ({ camera, screen, stopAll, onScreenStopped, gazeProfile, setGazeProfile }), [camera, screen, stopAll, onScreenStopped, gazeProfile]);
   return <MediaContext.Provider value={value}>{children}</MediaContext.Provider>;
 }
 

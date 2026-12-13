@@ -158,6 +158,9 @@ export class SpeechMonitor {
       this.onActive?.(true);
     }
     if (this.active) {
+      // After rearm() a burst that is already running gets a fresh episode and a fresh start time, counted from now.
+      if (this.burstStart === null) this.burstStart = t;
+      if (voiced && !this.episode) this.episode = { start: t, speechMs: 0, lastSpeechAt: t, announced: false };
       if (voiced && this.episode) {
         this.episode.speechMs += c.frameMs;
         this.episode.lastSpeechAt = t;
@@ -180,6 +183,14 @@ export class SpeechMonitor {
     }
     this.last = { rms: frame.rms, bandRatio: frame.bandRatio, voiced };
     return { voiced, active: this.active, suppressed: false };
+  }
+
+  /** A round has just started: an episode of speech that began before it must not hide a new one. */
+  rearm() {
+    this.episode = null;
+    this.lastAnnounced = { episode: null, burst: null };
+    this.burstAnnounced = false;
+    this.burstStart = null;
   }
 
   /** Numbers for the diagnostics page. */

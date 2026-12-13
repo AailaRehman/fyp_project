@@ -273,3 +273,71 @@ test("the monitor keeps recent mouth states from every check, capped", () => {
   assert.equal(featuresFromResult({ faceLandmarks: [[]], faceBlendshapes: [{ categories: [{ categoryName: "jawOpen", score: 0.2 }] }], facialTransformationMatrixes: [{ data: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] }] }).jaw, 0.2);
   assert.equal(featuresFromResult({ faceLandmarks: [] }).jaw, undefined); // no single face: no features
 });
+
+// ---------- personal calibration ----------
+import { CALIBRATION_TARGETS, buildProfile } from "../src/utils/gaze.js";
+
+const f = (yaw, pitch, h = 0, v = 0) => ({ faces: 1, yaw, pitch, h, v, blink: 0 });
+const cluster = (n, yaw, pitch, h = 0, v = 0) => Array.from({ length: n }, (_, i) => f(yaw + (i % 2 ? 0.5 : -0.5), pitch + (i % 2 ? 0.3 : -0.3), h, v));
+const typical = {
+  center: cluster(5, 1, -2, 0.02, 0.01),
+  left: cluster(5, -12, -2, -0.3, 0.02),
+  right: cluster(5, 13, -2, 0.32, 0.02),
+  up: cluster(5, 1, -9, 0.02, -0.25),
+  down: cluster(5, 1, 8, 0.02, 0.3),
+};
+
+test("a personal profile: baseline is where the candidate sits, limits follow how far the screen edges are", () => {
+  const p = buildProfile(typical);
+  assert.equal(p.ok, true);
+  assert.ok(Math.abs(p.baseline.yaw - 1) < 0.6 && Math.abs(p.baseline.pitch + 2) < 0.6);
+  // yaw: furthest edge is about 13 from the centre -> 13 * 1.35 + 6 = 23.6 degrees
+  assert.ok(p.limits.yawDeg > 22 && p.limits.yawDeg < 25, String(p.limits.yawDeg));
+  // pitch: furthest edge is about 10 -> 10 * 1.35 + 6 = 19.5
+  assert.ok(p.limits.pitchDeg > 18 && p.limits.pitchDeg < 21, String(p.limits.pitchDeg));
+  assert.equal(p.limits.eyeH, 0.45); // 0.3 * 1.35 + 0.08 = 0.485, capped at the default
+  assert.ok(p.limits.eyeV > 0.46 && p.limits.eyeV < 0.49, String(p.limits.eyeV)); // 0.29 * 1.35 + 0.08
+  assert.deepEqual(p.usedTargets, CALIBRATION_TARGETS);
+});
+
+test("limits are never looser than the defaults and never stricter than the minimum", () => {
+  const wide = buildProfile({ ...typical, left: cluster(5, -60, 0), right: cluster(5, 60, 0) });
+  assert.equal(wide.limits.yawDeg, 30); // capped at the default
+  const still = buildProfile({ center: cluster(5, 0, 0, 0, 0), left: cluster(5, 0, 0), right: cluster(5, 0, 0), up: cluster(5, 0, 0), down: cluster(5, 0, 0) });
+  assert.deepEqual([still.limits.yawDeg, still.limits.pitchDeg, still.limits.eyeH, still.limits.eyeV], [12, 10, 0.18, 0.18]); // a candidate who barely moves still gets room
+});
+
+test("a measure with no data keeps its default limit", () => {
+  const noEyes = {};
+  for (const [k, v] of Object.entries(typical)) noEyes[k] = v.map((x) => ({ ...x, h: null, v: null }));
+  const p = buildProfile(noEyes);
+  assert.equal(p.ok, true);
+  assert.deepEqual([p.limits.eyeH, p.limits.eyeV], [0.45, 0.5]);
+  assert.deepEqual([p.baseline.h, p.baseline.v], [0, 0]);
+});
+
+test("not enough data is refused with a reason", () => {
+  assert.deepEqual(buildProfile({ ...typical, center: cluster(3, 0, 0) }), { ok: false, reason: "not_enough_center" });
+  assert.deepEqual(buildProfile({ center: typical.center, left: typical.left, right: [], up: [f(0, 0)], down: [] }), { ok: false, reason: "not_enough_targets" });
+  assert.deepEqual(buildProfile({ center: typical.center, left: typical.left, right: typical.right, up: [], down: [] }), { ok: false, reason: "not_enough_targets" }); // two others are not enough
+  assert.equal(buildProfile({ center: typical.center, left: typical.left, right: typical.right, up: typical.up, down: [] }).ok, true); // three other targets are
+  assert.equal(buildProfile(undefined).ok, false);
+  const noFace = { ...typical, center: typical.center.map(() => ({ faces: 0 })) };
+  assert.equal(buildProfile(noFace).reason, "not_enough_center"); // frames without exactly one face do not count
+  assert.equal(buildProfile({ ...typical, center: [...typical.center, ...Array(10).fill({ faces: 2, yaw: 50 })] }).ok, true); // and do not distort it
+});
+
+test("the profile changes what counts as looking away, and replaces the automatic calibration", () => {
+  const m = new GazeMonitor();
+  assert.equal(classify(f(20, 0), m.baseline, m.cfg), "on_screen"); // default limit 30
+  m.setProfile(buildProfile({ center: cluster(5, 0, 0), left: cluster(5, -4, 0), right: cluster(5, 4, 0), up: cluster(5, 0, -3), down: cluster(5, 0, 3) })); // sits close, moves little
+  assert.equal(m.cfg.yawDeg, 12);
+  assert.equal(classify(f(20, 0), m.baseline, m.cfg), "away");
+  assert.equal(classify(f(5, 0), m.baseline, m.cfg), "on_screen");
+  m.recent = [f(40, 0)];
+  assert.equal(m.calibrate(), true); // does not overwrite the personal baseline
+  assert.ok(Math.abs(m.baseline.yaw) < 1, String(m.baseline.yaw));
+  m.setProfile(null);
+  assert.equal(m.cfg.yawDeg, 30);
+  assert.equal(m.profile, null);
+});

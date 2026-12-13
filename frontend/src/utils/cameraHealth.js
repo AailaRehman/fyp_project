@@ -51,6 +51,15 @@ export class CameraMonitor {
     this.onConfirm = null; // ({ type, startedAt, at })
   }
 
+  /** A round has just started: a covered or frozen picture that was already there is announced again at the next look. */
+  rearm(t) {
+    for (const kind of ["covered", "frozen"]) {
+      this.announced[kind] = false;
+      delete this.lastEvent[kind];
+      if (this[kind] > 0) this.first[kind] = t;
+    }
+  }
+
   /** frame = { mean, std, diff } (diff null for the first look). */
   ingest(frame, t) {
     const c = this.cfg;

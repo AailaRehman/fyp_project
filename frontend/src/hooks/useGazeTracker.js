@@ -5,7 +5,7 @@ import { getFaceLandmarker } from "../utils/mediapipe.js";
 /* Watches where the candidate looks, using the camera stream that is already on for the interview.
    If MediaPipe cannot load or stops working, status becomes "unavailable" and the interview carries on without it.
    status: idle | loading | on | unavailable */
-export function useGazeTracker(stream, { onEvent } = {}) {
+export function useGazeTracker(stream, { onEvent, profile } = {}) {
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const statusRef = useRef("idle");
@@ -13,6 +13,7 @@ export function useGazeTracker(stream, { onEvent } = {}) {
   const monitor = useRef(new GazeMonitor()).current;
   const mouthCheck = useRef(null); // an extra, quick look at the mouth (set once the camera is ready)
   const fastTimer = useRef(null);
+  const look = useRef(null);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
   // Told once per spell, at the check that makes it an event, with how long ago the spell began. This is when the
@@ -70,15 +71,20 @@ export function useGazeTracker(stream, { onEvent } = {}) {
         let lastDetect = 0;
         const baseCheck = check;
         // Every look at the camera picture must have a later timestamp than the one before.
-        mouthCheck.current = () => {
+        // One extra look at the face right now (never closer than 100 ms to the last one: timestamps must increase).
+        look.current = () => {
           try {
             const t = performance.now();
-            if (video.readyState < 2 || video.videoWidth === 0 || t - lastDetect < 100) return;
+            if (video.readyState < 2 || video.videoWidth === 0 || t - lastDetect < 100) return null;
             lastDetect = t;
-            monitor.noteMouth(featuresFromResult(landmarker.detectForVideo(video, t)), t);
+            return featuresFromResult(landmarker.detectForVideo(video, t));
           } catch {
-            /* a missed mouth look just means "unknown" for that moment */
+            return null; /* a missed look just means "unknown" for that moment */
           }
+        };
+        mouthCheck.current = () => {
+          const f = look.current?.();
+          if (f) monitor.noteMouth(f, performance.now());
         };
         check = () => {
           lastDetect = performance.now();
@@ -97,6 +103,7 @@ export function useGazeTracker(stream, { onEvent } = {}) {
       clearInterval(fastTimer.current);
       fastTimer.current = null;
       mouthCheck.current = null;
+      look.current = null;
       if (video) {
         video.srcObject = null;
         video.remove();
@@ -109,6 +116,23 @@ export function useGazeTracker(stream, { onEvent } = {}) {
   const startQuestion = useCallback(() => monitor.startQuestion(performance.now()), [monitor]);
   /** Call when the candidate sits at the screen normally, for example when they press Start. */
   const calibrate = useCallback(() => monitor.calibrate(), [monitor]);
+
+  // A personal calibration made on another page (or earlier) is applied here.
+  useEffect(() => {
+    monitor.setProfile(profile ?? null);
+  }, [profile, monitor]);
+
+  /** Collects face features for `ms` milliseconds, about 4 a second (used while the candidate looks at the calibration dots). */
+  const capture = useCallback(async (ms, stepMs = 250) => {
+    const out = [];
+    const end = performance.now() + ms;
+    while (performance.now() < end) {
+      const f = look.current?.();
+      if (f) out.push(f);
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+    return out;
+  }, []);
   /** Ends the question and returns what to send to the server. "unavailable" means nothing was checked. */
   const drain = useCallback(() => {
     const r = monitor.drain(performance.now());
@@ -130,5 +154,5 @@ export function useGazeTracker(stream, { onEvent } = {}) {
     }
   }, []);
 
-  return { status, error, startQuestion, calibrate, drain, mouthVerdict, fastMouth };
+  return { status, error, startQuestion, calibrate, drain, mouthVerdict, fastMouth, capture };
 }
