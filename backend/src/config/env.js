@@ -22,6 +22,9 @@ const schema = z.object({
   MAX_RECORDING_MB: z.coerce.number().int().min(1).max(1000).default(200), // per phase
   // Screen sharing (whole screen) is required before the multiple-choice round. Set false only for development.
   REQUIRE_SCREEN_SHARE: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  MAX_RESUME_MB: z.coerce.number().int().min(1).max(20).default(5),
+  MAX_RESUME_PAGES: z.coerce.number().int().min(1).max(30).default(10),
+  RESUME_RETENTION_DAYS: z.coerce.number().int().min(1).max(730).default(90),
   REQUIRE_REFERENCE_PHOTO: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
 });
 

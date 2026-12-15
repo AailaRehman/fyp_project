@@ -52,5 +52,5 @@ export const CLIENT_EVENT_TYPES = [
 export const COVERAGE_CHECKS = ["audio", "objects", "camera"];
 
 // Consent text version. If the wording changes, change this, and old consents show the old version.
-export const CONSENT_VERSION = "2026-12-v3"; // v2: sound analysis added. v3: object check, camera health, fullscreen, second screen, camera name to the automatic checks
+export const CONSENT_VERSION = "2026-12-v4"; // v2: sound analysis added. v3: object check, camera health, fullscreen, second screen, camera name. v4: resume summary sent to the AI service to the automatic checks
 export const CONSENT_CHOICES = ["video", "audio", "snapshots", "screenCapture"];
