@@ -1,4 +1,4 @@
-import pdfParse from "pdf-parse/lib/pdf-parse.js"; // not "pdf-parse": its index file tries to read a test file when imported
+import { fork } from "node:child_process";
 
 export class PdfError extends Error {
   constructor(code) {
@@ -7,20 +7,27 @@ export class PdfError extends Error {
   }
 }
 
-/** Plain text and page count of a PDF, with a time limit (a hostile file must not keep the server busy). */
-export async function extractPdfText(buffer, { maxPages = 10, timeoutMs = 15000 } = {}) {
-  let timer;
-  const limit = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new PdfError("parse_timeout")), timeoutMs);
+/** Plain text and page count of a PDF. The reading happens in a separate PROCESS with a memory limit and a time limit:
+    a damaged or hostile file can neither crash the server nor keep it busy (the process is killed). */
+export function extractPdfText(buffer, { maxPages = 10, timeoutMs = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const child = fork(new URL("./pdfWorker.js", import.meta.url), [], { execArgv: ["--max-old-space-size=256"], stdio: ["ignore", "ignore", "ignore", "ipc"] });
+    const finish = (fn, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      child.kill("SIGKILL");
+      fn(value);
+    };
+    const timer = setTimeout(() => finish(reject, new PdfError("parse_timeout")), timeoutMs);
+    child.on("message", (m) => {
+      if (!m.ok) return finish(reject, new PdfError("unreadable_pdf")); // damaged, encrypted, or not really a PDF
+      if (m.pages > maxPages) return finish(reject, new PdfError("too_many_pages"));
+      finish(resolve, { text: m.text, pages: m.pages });
+    });
+    child.on("error", () => finish(reject, new PdfError("unreadable_pdf")));
+    child.on("exit", () => finish(reject, new PdfError("unreadable_pdf"))); // ended without an answer (crash, memory limit)
+    child.send({ pdf: buffer.toString("base64"), maxPages });
   });
-  try {
-    const out = await Promise.race([pdfParse(buffer, { max: maxPages + 1 }), limit]); // reads one page more, only to notice a long file
-    if (out.numpages > maxPages) throw new PdfError("too_many_pages");
-    return { text: out.text ?? "", pages: out.numpages };
-  } catch (e) {
-    if (e instanceof PdfError) throw e;
-    throw new PdfError("unreadable_pdf"); // damaged, encrypted, or not really a PDF
-  } finally {
-    clearTimeout(timer);
-  }
 }
