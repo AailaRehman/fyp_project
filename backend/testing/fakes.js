@@ -106,11 +106,42 @@ export function makeFakeRecording() {
   return fake;
 }
 
+export function makeFakeResume() {
+  const rows = [];
+  let n = 0;
+  return {
+    rows,
+    async findOne(q) {
+      return rows.find((r) => String(r.candidate) === String(q.candidate)) ?? null;
+    },
+    async findOneAndUpdate(q, data) {
+      let row = rows.find((r) => String(r.candidate) === String(q.candidate));
+      if (!row) {
+        row = { _id: (++n).toString(16).padStart(24, "0"), candidate: q.candidate };
+        rows.push(row);
+      }
+      Object.assign(row, data);
+      return row;
+    },
+    async deleteOne(q) {
+      const i = rows.findIndex((r) => String(r.candidate) === String(q.candidate));
+      if (i !== -1) rows.splice(i, 1);
+    },
+    async deleteMany(q) {
+      const cutoff = new Date(q.uploadedAt.$lt);
+      let removed = 0;
+      for (let i = rows.length - 1; i >= 0; i--) if (new Date(rows[i].uploadedAt) < cutoff) { rows.splice(i, 1); removed++; }
+      return { deletedCount: removed };
+    },
+  };
+}
+
 export function makeFakeAi() {
   const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
   const ai = {
     calls: [],
     questionCalls: [],
+    resumeCalls: [],
     evalCalls: [],
     mode: "ok", // "ok" | "down" | "bad"
     async generateMcq(body) {
@@ -126,6 +157,12 @@ export function makeFakeAi() {
           explanation: `Explanation ${i + 1}`,
         })),
       };
+    },
+    async generateFromResume(body) {
+      ai.resumeCalls.push(body);
+      if (ai.mode === "down") throw new AiError("unavailable");
+      if (ai.mode === "bad") return { questions: [] };
+      return { questions: Array.from({ length: body.count }, (_, i) => ({ question: `Resume question ${i + 1} about: ${body.resume_text.slice(0, 20)}?`, focus: "a project" })) };
     },
     // Behaves like the real AI service: an opening question, a follow-up built from the previous answer,
     // and a "clarify" question when the previous answer was too short to build on.

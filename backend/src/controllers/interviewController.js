@@ -14,6 +14,7 @@ const startSchema = z.object({
   role: z.string().trim().transform((s) => s.replace(/\s+/g, " ")).pipe(z.string().min(2).max(80)),
   level: z.enum(["junior", "mid", "senior"]),
   count: z.number().int().min(3).max(15).default(10),
+  useResume: z.boolean().optional(), // let the candidate's uploaded resume shape the voice questions
 });
 
 const answerSchema = z.object({
@@ -82,6 +83,10 @@ const aiMcqSchema = z.object({
     .min(1),
 });
 
+const aiResumeSchema = z.object({
+  questions: z.array(z.object({ question: z.string().trim().min(5).max(600), focus: z.string().max(100).optional() })).min(1),
+});
+
 const aiQuestionSchema = z.object({
   question: z.string().trim().min(5).max(600),
   type: z.enum(["opening", "follow_up", "clarify"]),
@@ -127,7 +132,7 @@ const badRequest = (res, parsed) =>
 
 export function makeInterviewController({
   Interview, ai, now = () => new Date(), limitSeconds, voiceQuestions = 5, idleMinutes = 30,
-  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null, requireReferencePhoto = false, requireScreenShare = false, retentionDays = 30,
+  violationLimit = 0, maxEvidence = 60, thresholds, shuffle = null, requireReferencePhoto = false, requireScreenShare = false, retentionDays = 30, Resume = null,
 }) {
   const aiFail = (res, e) => {
     if (!(e instanceof AiError)) throw e;
@@ -177,8 +182,14 @@ export function makeInterviewController({
     async start(req, res) {
       const p = startSchema.safeParse(req.body);
       if (!p.success) return badRequest(res, p);
-      const { role, level, count } = p.data;
+      const { role, level, count, useResume } = p.data;
       const candidate = req.auth.userId;
+      let resumeSummary = null;
+      if (useResume) {
+        const resume = Resume ? await Resume.findOne({ candidate }) : null;
+        if (!resume?.summary) return res.status(409).json({ error: "no_resume" }); // asked to use a resume that is not there
+        resumeSummary = resume.summary;
+      }
 
       const open = await Interview.findOne({ candidate, status: { $in: OPEN_STATUSES } });
       if (open) {
@@ -202,7 +213,7 @@ export function makeInterviewController({
       let doc;
       try {
         doc = await Interview.create(
-          buildInterview({ candidateId: candidate, role, level, questions: parsed.data.questions.slice(0, count), limitSeconds, now: now(), awaitStart: true, shuffle })
+          { ...buildInterview({ candidateId: candidate, role, level, questions: parsed.data.questions.slice(0, count), limitSeconds, now: now(), awaitStart: true, shuffle }), resumeSummary }
         );
       } catch (e) {
         if (e?.code === 11000) return res.status(409).json({ error: "interview_in_progress" });
@@ -280,7 +291,14 @@ export function makeInterviewController({
 
       let raw;
       try {
-        raw = await ai.generateQuestion({ role: doc.role, level: doc.level, question_number: 1 });
+        if (doc.resumeSummary && doc.resumeSummary.length >= 30) {
+          // The first question comes from the resume (something specific on it), not from the role alone.
+          const fromResume = aiResumeSchema.safeParse(await ai.generateFromResume({ role: doc.role, level: doc.level, resume_text: doc.resumeSummary, count: 1 }));
+          if (!fromResume.success) return res.status(502).json({ error: "ai_bad_response" });
+          raw = { question: fromResume.data.questions[0].question, type: "opening" };
+        } else {
+          raw = await ai.generateQuestion({ role: doc.role, level: doc.level, question_number: 1 });
+        }
       } catch (e) {
         return aiFail(res, e);
       }
@@ -332,6 +350,7 @@ export function makeInterviewController({
                 question_number: v.currentIndex + 2,
                 previous_question: turn.question,
                 previous_answer: answer,
+                ...(doc.resumeSummary && { resume_summary: doc.resumeSummary }),
               }),
         ]);
       } catch (e) {

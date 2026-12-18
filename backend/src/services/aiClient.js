@@ -32,6 +32,7 @@ export function makeAiClient({ baseUrl = env.AI_SERVICE_URL, timeoutMs = 25000, 
   return {
     generateMcq: (body) => post("/generate-mcq", body),
     generateQuestion: (body) => post("/generate-question", body),
+    generateFromResume: (body) => post("/generate-from-resume", body),
     evaluateAnswer: (body) => post("/evaluate-answer", body),
   };
 }

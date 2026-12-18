@@ -3,6 +3,7 @@ import { connectDB } from "./config/db.js";
 import { createApp } from "./app.js";
 import { Interview } from "./models/Interview.js";
 import { Recording } from "./models/Recording.js";
+import { Resume } from "./models/Resume.js";
 import { createStorage } from "./services/storage/index.js";
 import { startPurgeSchedule } from "./jobs/purge.js";
 
@@ -15,4 +16,4 @@ try {
 }
 const storage = createStorage({ driver: env.STORAGE_DRIVER, dir: env.UPLOADS_DIR });
 createApp({ storage }).listen(env.PORT, () => console.log(`Server on http://localhost:${env.PORT}`));
-startPurgeSchedule({ Interview, Recording, storage, days: env.EVIDENCE_RETENTION_DAYS }); // once at start, then daily
+startPurgeSchedule({ Interview, Recording, Resume, storage, days: env.EVIDENCE_RETENTION_DAYS, resumeDays: env.RESUME_RETENTION_DAYS }); // once at start, then daily

@@ -149,9 +149,9 @@ test("POST /coverage: bad input, wrong person, phase not started", async () => {
 });
 
 test("the consent version is checked: a page that still shows an older text cannot start", async () => {
-  assert.equal(CONSENT_VERSION, "2026-12-v3"); // v3: object check, camera health, fullscreen, second screen, camera name
+  assert.equal(CONSENT_VERSION, "2026-12-v4"); // v4: the resume summary is sent to the AI service
   const id = (await call("POST", "/api/interview/start", cand, { role: "Backend Developer", level: "mid", count: 5 })).body.id;
-  const old = await call("POST", `/api/interview/${id}/mcq/begin`, cand, { consent: { ...consent, version: "2026-12-v2" } });
+  const old = await call("POST", `/api/interview/${id}/mcq/begin`, cand, { consent: { ...consent, version: "2026-12-v3" } });
   assert.deepEqual([old.status, old.body.error], [400, "consent_outdated"]); // a page that still shows the v1 text cannot start
   await call("POST", `/api/interview/${id}/mcq/begin`, cand, { consent });
   await finish(cand, id);

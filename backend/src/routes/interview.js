@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { Resume as ResumeModel } from "../models/Resume.js";
 import { env } from "../config/env.js";
 import { Interview as InterviewModel } from "../models/Interview.js";
 import { makeAiClient } from "../services/aiClient.js";
@@ -22,9 +23,10 @@ export function makeInterviewRouter({
   requireReferencePhoto = env.REQUIRE_REFERENCE_PHOTO,
   requireScreenShare = env.REQUIRE_SCREEN_SHARE,
   retentionDays = env.EVIDENCE_RETENTION_DAYS,
+  Resume = ResumeModel,
 } = {}) {
   const router = Router();
-  const c = makeInterviewController({ Interview, ai, now, limitSeconds, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffle: shuffleOptions ? shuffleList : null, requireReferencePhoto, requireScreenShare, retentionDays });
+  const c = makeInterviewController({ Interview, ai, now, limitSeconds, voiceQuestions, idleMinutes, violationLimit, maxEvidence, thresholds, shuffle: shuffleOptions ? shuffleList : null, requireReferencePhoto, requireScreenShare, retentionDays, Resume });
   // Every start calls the AI service, so starts are limited to protect the free quota.
   const startLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,

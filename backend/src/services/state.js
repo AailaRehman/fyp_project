@@ -17,6 +17,7 @@ export function publicState(doc, now, { violationLimit = 0, thresholds = DEFAULT
     ...base,
     autoSubmitted: !!doc.autoSubmitted,
     requireScreenShare, // the voice page needs it too: the share must still be on there
+    resumeUsed: !!doc.resumeSummary, // the voice questions are shaped by the resume
     violations: violationView(doc, violationLimit),
     // The full timeline is only sent once the interview is over, the level is always there.
     integrity: integrityView(doc, thresholds, { withTimeline: !open }),

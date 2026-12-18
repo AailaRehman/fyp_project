@@ -145,6 +145,8 @@ const interviewSchema = new Schema(
       default: null,
     },
     purgedAt: { type: Date, default: null }, // set when the retention job deleted the files
+    // Short summary of the candidate's resume (contact details removed), only when they chose to use it. Shapes the voice questions.
+    resumeSummary: { type: String, default: null, maxlength: 1600 },
     // What each automatic check covered, per phase, as reported by the browser. Missing = it never reported.
     coverage: {
       mcq: { audio: { type: coverageEntry, default: null }, objects: { type: coverageEntry, default: null }, camera: { type: coverageEntry, default: null } },
