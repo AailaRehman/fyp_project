@@ -5,7 +5,7 @@ process.env.MONGO_URI = "mongodb://localhost/e2e";
 process.env.AI_SERVICE_URL = "http://127.0.0.1:8000";
 process.env.CLIENT_URL = process.env.E2E_CLIENT_URL || "http://localhost:4173";
 const { createApp } = await import("../backend/src/app.js");
-const { makeFakeUser, makeFakeInterview, makeFakeRecording, makeFakeAi } = await import("../backend/testing/fakes.js");
+const { makeFakeUser, makeFakeInterview, makeFakeRecording, makeFakeResume, makeFakeAi } = await import("../backend/testing/fakes.js");
 const { createStorage } = await import("../backend/src/services/storage/index.js");
 
 import express from "../backend/node_modules/express/index.js";
@@ -14,6 +14,7 @@ const inner = createApp({
   userModel: makeFakeUser(),
   interviewModel: interviews,
   recordingModel: makeFakeRecording(),
+  resumeModel: makeFakeResume(),
   aiClient: makeFakeAi(),
   storage: createStorage({ driver: "local", dir: process.env.E2E_UPLOADS || "/tmp/e2e-uploads" }),
   startLimit: 1000,

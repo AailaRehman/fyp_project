@@ -5,6 +5,7 @@ import { api, errorMessage } from "../utils/api.js";
 import { Field, primaryBtn } from "../components/AuthForm.jsx";
 import { ruleText } from "../utils/integrityText.js";
 import { levelInfo } from "../utils/evidenceView.js";
+import ResumeCard from "../components/ResumeCard.jsx";
 
 const LEVELS = [
   ["junior", "Junior"],
@@ -48,19 +49,22 @@ export default function CandidateDashboard() {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState(null); // null while loading
   const [historyError, setHistoryError] = useState(false);
+  const [resume, setResume] = useState(null); // the uploaded resume (summary only), or null
+  const [useResume, setUseResume] = useState(true);
   const [limit, setLimit] = useState(0); // how many warnings end an interview; 0 = none (set by the server)
 
   useEffect(() => {
     api("/api/interview/history")
       .then((d) => { setHistory(d.interviews); if (d.violationLimit) setLimit(d.violationLimit); })
       .catch(() => { setHistory([]); setHistoryError(true); });
+    api("/api/interview/resume").then((d) => setResume(d.resume)).catch(() => {});
   }, []);
 
   async function start(e) {
     e.preventDefault();
     setError(""); setBusy(true);
     try {
-      const s = await api("/api/interview/start", { method: "POST", body: { ...form, count: Number(form.count) } });
+      const s = await api("/api/interview/start", { method: "POST", body: { ...form, count: Number(form.count), ...(resume && useResume && { useResume: true }) } });
       navigate(`/interview/${s.id}/mcq`);
     } catch (err) {
       if (err.body?.interviewId) return navigate(`/interview/${err.body.interviewId}/mcq`); // already running: carry on with it (the page redirects to the right phase)
@@ -73,6 +77,8 @@ export default function CandidateDashboard() {
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <h1 className="font-display text-3xl font-bold tracking-tight">Hello, {user.name}</h1>
       <p className="mt-1 text-muted">A practice interview has two parts: a timed multiple-choice round, then a voice interview on camera.</p>
+
+      <ResumeCard resume={resume} onChange={setResume} />
 
       <section className="mt-8 rounded-lg border border-line bg-surface p-5">
         <h2 className="font-display text-xl font-semibold">Start a practice interview</h2>
@@ -95,6 +101,12 @@ export default function CandidateDashboard() {
               </select>
             </div>
           </div>
+          {resume && (
+            <label className="flex cursor-pointer items-start gap-3 text-sm" data-testid="use-resume">
+              <input type="checkbox" className="mt-1 h-4 w-4" checked={useResume} onChange={(e) => setUseResume(e.target.checked)} />
+              <span>Use my resume for the voice interview questions</span>
+            </label>
+          )}
           <p className="text-sm text-muted">
             Each multiple-choice question is timed, and when time runs out the next one appears. Score 60% or more to move on to the voice interview.
             Below 60% the interview ends.

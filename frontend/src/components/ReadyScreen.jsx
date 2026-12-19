@@ -39,7 +39,7 @@ export default function ReadyScreen({ state, media, gaze, audio, env, objects, h
 
   const screenOn = screen.status === "on" && screenCheck === "ok";
   const screenRequired = state.requireScreenShare !== false; // required unless the server says otherwise
-  const text = consentSections({ mode: state.mode, retentionDays: state.retentionDays, screenOn, screenRequired });
+  const text = consentSections({ mode: state.mode, retentionDays: state.retentionDays, screenOn, screenRequired, resumeUsed: !!state.resumeUsed });
   const cameraOn = camera.status === "on" && !!camera.stream;
   const ready = readiness({
     consentTicked: ticked,

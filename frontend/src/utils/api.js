@@ -39,6 +39,20 @@ export async function api(path, { method = "GET", body } = {}) {
 }
 
 /** Sends raw bytes (a picture or a video chunk). Same login and error handling as api(). */
+/** Sends a form with a file (multipart). The browser sets the Content-Type itself, with the boundary. */
+export async function apiForm(path, formData, { method = "POST" } = {}) {
+  const token = tokenStore.get();
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, { method, headers: { ...(token && { Authorization: `Bearer ${token}` }) }, body: formData });
+  } catch {
+    throw new ApiError(0, { error: "network_error" });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
 export async function apiUpload(path, blob, { method = "PUT", headers = {} } = {}) {
   const token = tokenStore.get();
   let res;
@@ -73,6 +87,15 @@ export function errorMessage(e) {
     interview_abandoned: "This interview was closed because it was left idle. Please start a new one.",
     already_completed: "This interview is already finished.",
     reference_photo_required: "Take your reference photo first.",
+    no_file: "No file was received. Choose a PDF file.",
+    not_a_pdf: "This is not a PDF file. Please choose your resume as a PDF.",
+    file_too_large: "This file is too large. The limit is 5 MB.",
+    too_many_pages: "This PDF has too many pages. A resume should be 10 pages or fewer.",
+    no_text_found: "No readable text was found. A scanned PDF (a picture of a page) cannot be read: please export your resume as a PDF from Word or Google Docs.",
+    unreadable_pdf: "This PDF could not be read. It may be damaged or password protected.",
+    parse_timeout: "This PDF took too long to read. Please try a simpler file.",
+    no_resume: "There is no resume saved. Upload it again.",
+    bad_upload: "The upload was not understood. Please try again.",
     consent_outdated: "The rules were updated. Please refresh the page and agree again.",
     invalid_image: "The picture could not be used. Please try again.",
     already_started: "The interview has already started.",
